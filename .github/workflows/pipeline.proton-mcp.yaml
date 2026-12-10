@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: false
 
 # The fast shape: every check starts right after detect-changes, in parallel.
-# The pre-commit hooks run the same checks before a commit. A public
+# The pre-commit hooks run the same checks before a push. A public
 # repository cannot call the organisation's reusable workflows and actions,
 # so it runs Copies of them, from its own .github/workflows and
 # .github/actions: never edit one, copy them again.

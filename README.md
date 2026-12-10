@@ -2,19 +2,23 @@
 
 **Your inbox, in reach of your AI agents. Out of reach of everything else.**
 
-proton-mcp is a zero-trust gateway between AI agents and
-[Proton Mail](https://proton.me/mail). Agents read, search, draft and send
-through an [MCP](https://modelcontextprotocol.io) server; your Proton
-account, password and mailbox never leave your machine. Calendar and Drive
-follow.
+proton-mcp lets AI agents work with your
+[Proton Mail](https://proton.me/mail): read, search, draft and send. It is a
+zero-trust gateway: every agent gets its own key and only the access you
+give it. Your Proton password and your mail never leave your machine.
 
 > 🚧 Mail works today. Calendar and Drive are on the [roadmap](#-roadmap).
 
 ## 🧭 Contents
 
-- [Privacy and security](#-privacy-and-security)
+- [Why proton-mcp](#-why-proton-mcp)
 - [How it works](#-how-it-works)
 - [Getting started](#-getting-started)
+  - [Before you start](#-before-you-start)
+  - [Install](#-install)
+  - [Configuring auth](#-configuring-auth)
+  - [Connect your agent](#-connect-your-agent)
+  - [Update, pin or remove](#-update-pin-or-remove)
   - [Versions](#️-versions)
 - [Development](#️-development)
 - [Roadmap](#-roadmap)
@@ -24,51 +28,44 @@ follow.
 
 ### 🗂️ Repository layout
 
-| Path           | Contents                                                                   |
-| -------------- | -------------------------------------------------------------------------- |
-| `src/mail/`    | The mail bridge image: Proton's signed release, verified                   |
-| `src/mcp/`     | The MCP server, in Python                                                  |
-| `src/proxy/`   | The proxy that publishes the server's port                                 |
-| `tests/mcp/`   | Its tests, following the paths of `src/mcp/`                               |
-| `config/`      | Example authorization matrices; yours live in `~/.config/proton-mcp`       |
-| `docs/`        | How it is secured, topic by topic, and the manual setup                    |
-| `install.sh`   | The installer: one screen per stage, from prerequisites to a tested server |
-| `compose.yaml` | The containers, each backend on a network of its own                       |
-| `AGENTS.md`    | Instructions for coding agents                                             |
-| `.github/`     | The Pipeline: build, test, scans, lints, the security gate and releases    |
+| Path           | Contents                                          |
+| -------------- | ------------------------------------------------- |
+| `install.sh`   | The installer                                     |
+| `compose.yaml` | The containers and their networks                 |
+| `config/`      | Example access rules                              |
+| `src/mail/`    | Proton Mail Bridge, as a container                |
+| `src/mcp/`     | The MCP server, in Python                         |
+| `src/proxy/`   | The proxy in front of the server                  |
+| `tests/`       | The tests                                         |
+| `docs/`        | Security details and the manual setup             |
+| `.github/`     | The pipeline: checks, scans and releases          |
 
 ---
 
-## 🔒 Privacy and security
+## ✨ Why proton-mcp
 
-Defense in depth, deny by default, least privilege at every layer.
-
-- 🕸️ **Network segmentation.**
-  Every backend sits on a private network of its own. The MCP server has no
-  route to the internet; backends never reach each other.
-  [Network segmentation](docs/network-segmentation.md)
-- 🧮 **Authorization matrices.**
-  Two spreadsheets decide everything: who each sender exchanges mail with,
-  and what each agent may do as each sender. Anything not in them is
-  refused, and an agent only sees the mail they show it.
+- 🧮 **You decide what each agent may do.**
+  Two simple spreadsheets set who may write to whom, and which folders each
+  agent may open. Everything else is refused.
   [Authorization matrices](docs/authorization-matrices.md)
-- 📨 **Multiple senders.**
-  One Proton account can send as several addresses: each token gets only
-  the senders you give it, each with its own folders.
+- 🕸️ **Isolated by design.**
+  The MCP server has no internet access. It only reaches Proton through the
+  bridge, on a private network. [Network segmentation](docs/network-segmentation.md)
+- 🔐 **Hardened.**
+  A key per agent, verified Proton software, read-only containers, and no
+  delete button for agents. [Hardening](docs/hardening.md)
+- 📨 **Several addresses.**
+  One Proton account can send as several addresses, each with its own rules.
   [Multiple senders](docs/multiple-senders.md)
-- 🔐 **Hardened by design.**
-  Per-agent tokens, secrets as files, a verified Proton release, pinned TLS,
-  rootless read-only containers and no delete button for agents.
-  [Hardening](docs/hardening.md)
-- 🕵️ **Privacy first.**
-  Mail is processed on your machine only. The audit log records every send
-  without a single recipient, subject or body.
+- 🕵️ **Private.**
+  Mail stays on your machine. The audit log records every send, but never a
+  recipient, subject or message.
 
 ## 🧩 How it works
 
-Every request passes the proxy, the bearer token and both authorization
-matrices before it reaches Proton. Each hop is a private network of its
-own, and the MCP server has no way to the internet.
+Your agent talks to the MCP server. The server checks the agent's key and
+your access rules, then passes the request to Proton Mail Bridge, which
+talks to Proton.
 
 ```mermaid
 %%{init: {"flowchart": {"subGraphTitleMargin": {"top": 4, "bottom": 18}}, "themeCSS": ".node rect, .cluster rect, .edgeLabel, .labelBkg { filter: none !important; box-shadow: none !important; } .edgeLabel, .edgeLabel p, .labelBkg { background-color: transparent !important; }"}}%%
@@ -78,7 +75,7 @@ flowchart LR
     subgraph host["🐳 Docker"]
         proxy["🚪 Proxy<br/>127.0.0.1:8080"]
         subgraph server-net["🔒 server-net · internal"]
-            server["🧮 MCP server<br/>bearer token · matrices"]
+            server["🧮 MCP server<br/>key · access rules"]
         end
         subgraph mail-net["🔒 mail-net · internal"]
             mail["📬 Proton Mail Bridge"]
@@ -99,101 +96,180 @@ flowchart LR
     linkStyle default stroke:#5F37E1,stroke-width:2px
 ```
 
-Agents get a small, deliberate toolset: list folders, list recent mail,
-search, read, draft, send, flag and move. There is no delete.
+Agents can list folders, list recent mail, search, read, draft, send, flag
+and move. They can't delete.
 
 ## 🚀 Getting started
 
-One command. The installer walks you through every step on screen, and
-needs no git: it downloads the latest
-[release](https://github.com/8bit-industries/proton-mcp/releases) and
-checks it against its SHA-256 before it unpacks anything.
+### ✅ Before you start
+
+- **A paid Proton Mail plan.** Proton Mail Bridge needs one.
+- **[Docker](https://docs.docker.com/get-docker/) with Compose,**
+  on a 64-bit Intel or AMD machine (amd64): Proton ships the bridge for
+  that only.
+- **An AI agent that speaks MCP,**
+  such as [Claude Code](https://docs.claude.com/en/docs/claude-code/overview),
+  [opencode](https://opencode.ai) or
+  [GitHub Copilot CLI](https://github.com/features/copilot/cli).
+
+---
+
+### 📦 Install
+
+Run one command. The installer guides you through each step on screen:
 
 ```bash
 curl -fsSL https://github.com/8bit-industries/proton-mcp/releases/latest/download/install.sh | bash
 ```
 
-> ℹ️ The installer is idempotent: rerun it anytime; it changes nothing
-> without asking. By hand instead: [Manual setup](docs/manual-setup.md).
+It will:
 
-> ℹ️ Rerun, it updates to the latest release and keeps every file of your
-> own in the folder, such as `.env`. Your secrets and authorization
-> matrices live outside the installation folder.
+1. **Check** that Docker and the other tools are there.
+2. **Download** the latest release and verify its checksum. No git needed.
+3. **Build** the containers.
+4. **Sign in to Proton** once, with your password and 2FA.
+5. **Create a key** for each agent.
+6. **Open the access rules**
+   in your editor (see
+   [Configuring auth](#-configuring-auth)).
+7. **Start** proton-mcp and test it.
+8. **Connect your agents:** Claude Code, opencode or GitHub Copilot CLI.
 
-<br/>
+> ℹ️ Run it again anytime: it updates to the latest release, keeps your
+> settings, and changes nothing without asking.
 
-| Flag          | Does                                                                                                                          |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `--yes`       | Keeps every saved file, asks nothing and sends no mail                                                                        |
-| `--uninstall` | Removes proton-mcp, asking for each part: agents, containers, volumes, images, the token, secrets and the installation folder |
-| `--help`      | Shows the flags                                                                                                               |
+> 🔒 Your Proton password goes to Proton only. proton-mcp keeps the
+> bridge's own local password, which opens your mailbox through the bridge
+> alone.
 
-To pass a flag, put it after `bash -s --`:
+---
 
-```bash
-curl -fsSL https://github.com/8bit-industries/proton-mcp/releases/latest/download/install.sh | bash -s -- --yes
+### 🔐 Configuring auth
+
+Two CSV files control access. The installer opens both in your editor,
+starting from these examples. They live in `~/.config/proton-mcp`.
+
+**1. Mail rules** (`mail-auth-matrix.csv`): who each of your addresses may
+exchange mail with. A row per address of yours, a column per contact.
+
+```csv
+sender \ recipient,    partner@example.org, *@example.com, *
+invoices@example.com,  read+send,           read+send,     read
+billing@example.com,   -,                   read+send,     -
 ```
 
-| Variable             | Does                                                                         |
-| -------------------- | ---------------------------------------------------------------------------- |
-| `PROTON_MCP_VERSION` | Installs that release instead of the latest, such as `v0.1.0`                |
-| `PROTON_MCP_DIR`     | Installs into that folder, without asking; the default is `~/.8bit/proton-mcp` |
+| Cell        | Means                                                |
+| ----------- | ---------------------------------------------------- |
+| `read`      | Mail between the two can be seen                     |
+| `send`      | Your address may write to them                       |
+| `read+send` | Both                                                 |
+| `-`         | Nothing                                              |
 
-```bash
-curl -fsSL https://github.com/8bit-industries/proton-mcp/releases/latest/download/install.sh | PROTON_MCP_VERSION=v0.1.0 bash
+A contact is an address, `*@domain` for a whole domain, or `*` for
+everyone. Here `invoices@` writes to its partner and its colleagues, and can
+see its mail with anyone. `billing@` only works within `example.com`.
+
+**2. Agent rules** (`token-auth-matrix.csv`): what each agent may do as
+each of your addresses. A row per agent key, a column per address.
+
+```csv
+token \ sender, invoices@example.com,        billing@example.com
+accountant,     INBOX:rw+Drafts:rw+send,     INBOX:ro
+triage,         INBOX:rw+Trash:rw,           -
+reader,         *:ro,                        *:ro
 ```
+
+| Cell        | Means                                                |
+| ----------- | ---------------------------------------------------- |
+| `INBOX:ro`  | Read the folder: list, search, read                  |
+| `INBOX:rw`  | Also flag, move and save drafts there                |
+| `*:ro`      | Read every folder (`*:rw` to change them)            |
+| `send`      | Send as this address                                 |
+| `-`         | Nothing                                              |
+
+Join rights with `+`. Here the accountant handles invoices and may send
+from it, and only reads billing. Triage sorts invoices' inbox and sends
+nothing. The reader reads everything and changes nothing.
+
+> ✅ Anything not in the files is refused. Start small: you can always
+> allow more.
+
+> ⚠️ Separate cells with `,` only. A spreadsheet that saves with `;`, as
+> Dutch and other locales do, gives a file the server refuses.
+
+> ℹ️ The server checks both files when it starts, and won't start on a
+> mistake: it names the file, row and column. After a change, run
+> `docker compose restart server`, or rerun the installer.
+
+Every rule, with more examples: [Authorization matrices](docs/authorization-matrices.md).
+
+---
+
+### 🤖 Connect your agent
+
+The installer connects Claude Code, opencode and GitHub Copilot CLI for you.
+For another agent, give it:
+
+- **The address:** `http://127.0.0.1:8080/mcp`, over HTTP.
+- **The key:**
+  the header `Authorization: Bearer <key>`. The installer puts this
+  machine's key in `PROTON_MCP_TOKEN`.
+
+Then ask your agent something like "What's new in my inbox?".
+
+---
+
+### 🔄 Update, pin or remove
+
+| Command                                                                 | Does                                |
+| ----------------------------------------------------------------------- | ----------------------------------- |
+| `curl -fsSL …/install.sh \| bash`                                       | Updates to the latest release       |
+| `curl -fsSL …/install.sh \| PROTON_MCP_VERSION=v0.1.0 bash`             | Installs that release               |
+| `curl -fsSL …/install.sh \| PROTON_MCP_DIR=/opt/proton-mcp bash`        | Installs into that folder           |
+| `curl -fsSL …/install.sh \| bash -s -- --yes`                           | Runs without questions              |
+| `curl -fsSL …/install.sh \| bash -s -- --uninstall`                     | Removes proton-mcp, part by part    |
+
+`…` is `https://github.com/8bit-industries/proton-mcp/releases/latest/download`.
+By default proton-mcp lives in `~/.8bit/proton-mcp`. To set it up by hand
+instead: [Manual setup](docs/manual-setup.md).
 
 ---
 
 ### 🏷️ Versions
 
-Every release follows [Semantic Versioning](https://semver.org), worked
-out from the [Conventional Commits](https://www.conventionalcommits.org)
-merged since the last one: a breaking change raises the major, a feature
-the minor and a fix or a performance improvement the patch. Any other
-change, such as docs, tests or a refactor, makes no release of its own.
-Each release holds the source as `proton-mcp.tar.gz`, its checksum and the
-installer.
+Releases follow [Semantic Versioning](https://semver.org), worked out from
+[Conventional Commits](https://www.conventionalcommits.org): a breaking
+change raises the major, a feature the minor, a fix or speed-up the patch.
+Other changes, such as docs, wait for the next release.
 
 ---
 
 ## 🛠️ Development
 
-The MCP server's dependencies are pinned in `src/mcp/uv.lock` with their
-hashes, by [uv](https://docs.astral.sh/uv/). The tests use the standard
-library's `unittest` and never reach Proton:
+Python dependencies are pinned with their hashes in `src/mcp/uv.lock`, by
+[uv](https://docs.astral.sh/uv/). The tests never reach Proton.
 
 ```bash
 cd src/mcp && uv sync
 cd ../.. && src/mcp/.venv/bin/python -m unittest discover -s tests/mcp -t .
-```
-
-The installer's release download and the release packaging have
-[Bats](https://github.com/bats-core/bats-core) tests,
-`tests/install.bats` and `.github/actions/build-tarball/package.bats`:
-
-```bash
 bats tests/install.bats .github/actions/build-tarball/package.bats
 ```
 
-After a change to `pyproject.toml`, run `uv lock` and commit the lock with
-it. `exclude-newer` in `pyproject.toml` keeps out anything published in the
-last two weeks: move it forward when you upgrade.
+The shell tests need [Bats](https://github.com/bats-core/bats-core). After
+changing `pyproject.toml`, run `uv lock` and commit the lock with it.
 
 ## 🔭 Roadmap
 
-- **Mail** through Proton Mail Bridge: first.
-- **Calendar:** how to reach it is still to be researched.
-- **Drive** through Proton's Drive CLI, once a headless sign-in is proven.
-- **Kubernetes:**
-  a pod per container, its volume and Secrets, and a NetworkPolicy per
-  backend.
+- **Mail** through Proton Mail Bridge: available.
+- **Calendar:** under research.
+- **Drive** through Proton's Drive CLI, once it can sign in without a screen.
+- **Kubernetes:** a pod per container, with network policies.
 
 ## 📜 License
 
-proton-mcp is free for noncommercial use under the
+Free for noncommercial use under the
 [PolyForm Noncommercial License 1.0.0](LICENSE.md): personal use, hobby
 projects, research, and charitable, educational and public organisations.
-Any commercial use needs a commercial license from 8bit industries.
+Commercial use needs a license from 8bit industries.
 
 Required Notice: Copyright 8bit industries

@@ -6,7 +6,7 @@ Everything else between an agent and your mailbox.
 
 - **Every agent gets its own token, and its own rights.**
   256-bit random bearer tokens, one per agent, each scoped by the
-  [token auth matrix](authorization-matrices.md#-token-auth-matrix): per
+  [token auth matrix](authorization-matrices.md#-agent-rules): per
   sender, its folders, read-only or read-write, and whether it may send.
 - **An agent sees only the mail it is shown.**
   Lists, searches and reads hold only the messages the matrices show that

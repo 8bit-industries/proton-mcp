@@ -4,6 +4,9 @@ One Proton account can hold many addresses, and an agent can send and read
 as any of them that you allow. This page shows how the layers fit together,
 and how to add a sender.
 
+> ℹ️ Run `docker compose` commands from the `src` folder of your
+> installation, where `compose.yaml` is: `cd ~/.8bit/proton-mcp/src`.
+
 ## 🧱 Three layers decide
 
 A send goes through only when all three allow it:

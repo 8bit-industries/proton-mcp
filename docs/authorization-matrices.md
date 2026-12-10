@@ -11,6 +11,9 @@ What they don't allow is refused, before anything reaches Proton.
 Both live in `~/.config/proton-mcp`. The installer opens them in your
 editor and checks them for you.
 
+> ℹ️ Run `docker compose` commands from the `src` folder of your
+> installation, where `compose.yaml` is: `cd ~/.8bit/proton-mcp/src`.
+
 ## 📮 Mail rules
 
 A row per address of yours (the sender), a column per contact (the
@@ -20,7 +23,7 @@ recipient).
 sender \ recipient,    *@example.com, partner@example.org, *
 invoices@example.com,  read+send,     read+send,           read
 jobs@example.com,      read+send,     -,                   read
-product@example.com,   read+send,     read+send,           -
+support@example.com,   read+send,     read+send,           read+send
 ```
 
 | Cell                | Means                                      |
@@ -38,7 +41,7 @@ product@example.com,   read+send,     read+send,           -
 
 Here `invoices@` writes to colleagues and the partner, and its mail with
 anyone can be seen. `jobs@` reads mail from anyone and only writes to
-colleagues. `product@` works with colleagues and the partner.
+colleagues. `support@` works with anyone.
 
 ## 🔑 Agent rules
 
@@ -46,7 +49,7 @@ Every agent has its own key, a bearer token. A row per token, a column per
 sender.
 
 ```csv
-token \ sender, invoices@example.com,     jobs@example.com,   product@example.com
+token \ sender, invoices@example.com,     jobs@example.com,   support@example.com
 finance,        INBOX:rw+Drafts:rw+send,  -,                  -
 hr,             -,                        INBOX:rw+Trash:rw,  -
 product-owner,  INBOX:ro,                 -,                  *:ro
@@ -68,7 +71,7 @@ product-owner,  INBOX:ro,                 -,                  *:ro
 
 Here finance handles the invoices inbox and may send from it. HR sorts and
 bins applications to `jobs@` and sends nothing. The product owner reads all
-of `product@` and the invoices inbox, and changes nothing.
+of `support@` and the invoices inbox, and changes nothing.
 
 > ℹ️ Write a folder name as `list_folders` shows it, such as
 > `Folders/Clients`. It can't hold `+`, `,` or `:`. Only `INBOX` ignores

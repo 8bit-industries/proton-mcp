@@ -42,7 +42,7 @@ flowchart LR
 
 - [Why proton-mcp](#-why-proton-mcp)
 - [Getting started](#-getting-started)
-  - [Before you start](#-before-you-start)
+  - [Prerequisites](#-prerequisites)
   - [Install](#-install)
   - [Configuring auth](#-configuring-auth)
   - [Connect your agent](#-connect-your-agent)
@@ -59,8 +59,8 @@ flowchart LR
 | Path           | Contents                                          |
 | -------------- | ------------------------------------------------- |
 | `install.sh`   | The installer                                     |
-| `compose.yaml` | The containers and their networks                 |
 | `config/`      | Example access rules                              |
+| `src/compose.yaml` | The containers and their networks             |
 | `src/mail/`    | Proton Mail Bridge, as a container                |
 | `src/mcp/`     | The MCP server, in Python                         |
 | `src/proxy/`   | The proxy in front of the server                  |
@@ -91,7 +91,7 @@ flowchart LR
 
 ## 🚀 Getting started
 
-### ✅ Before you start
+### ✅ Prerequisites
 
 - **A paid Proton Mail plan.** Proton Mail Bridge needs one.
 - **[Docker](https://docs.docker.com/get-docker/) with Compose.**
@@ -144,7 +144,7 @@ exchange mail with. A row per address of yours, a column per contact.
 sender \ recipient,    *@example.com, partner@example.org, *
 invoices@example.com,  read+send,     read+send,           read
 jobs@example.com,      read+send,     -,                   read
-product@example.com,   read+send,     read+send,           -
+support@example.com,   read+send,     read+send,           read+send
 ```
 
 | Cell        | Means                                                |
@@ -157,13 +157,13 @@ product@example.com,   read+send,     read+send,           -
 A contact is an address, `*@domain` for a whole domain, or `*` for
 everyone. Here `invoices@` writes to colleagues and the partner, and its
 mail with anyone can be seen. `jobs@` reads mail from anyone and only
-writes to colleagues. `product@` works with colleagues and the partner.
+writes to colleagues. `support@` works with anyone.
 
 **2. Agent rules** (`token-auth-matrix.csv`): what each agent may do as
 each of your addresses. A row per agent key, a column per address.
 
 ```csv
-token \ sender, invoices@example.com,     jobs@example.com,   product@example.com
+token \ sender, invoices@example.com,     jobs@example.com,   support@example.com
 finance,        INBOX:rw+Drafts:rw+send,  -,                  -
 hr,             -,                        INBOX:rw+Trash:rw,  -
 product-owner,  INBOX:ro,                 -,                  *:ro
@@ -179,7 +179,7 @@ product-owner,  INBOX:ro,                 -,                  *:ro
 
 Join rights with `+`. Here finance handles the invoices inbox and may send
 from it. HR sorts and bins applications to `jobs@` and sends nothing. The
-product owner reads all of `product@` and the invoices inbox, and changes
+product owner reads all of `support@` and the invoices inbox, and changes
 nothing.
 
 > ✅ Anything not in the files is refused. Start small: you can always
@@ -191,6 +191,9 @@ nothing.
 > ℹ️ The server checks both files when it starts, and won't start on a
 > mistake: it names the file, row and column. After a change, run
 > `docker compose restart server`, or rerun the installer.
+
+> ℹ️ Run `docker compose` commands from the `src` folder of your
+> installation: `cd ~/.8bit/proton-mcp/src`.
 
 Every rule, with more examples: [Authorization matrices](docs/authorization-matrices.md).
 

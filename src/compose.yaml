@@ -11,6 +11,8 @@
 #
 # The server is on internal networks only: no way to the internet.
 #
+# From this folder, src/, where compose also reads .env:
+#
 #   docker compose run --rm mail init    the first time: authenticate with Proton
 #   docker compose up -d                 then: run all three
 
@@ -19,7 +21,7 @@ name: proton-mcp
 services:
   # Publishes the server's port: a network with ports can't be internal.
   proxy:
-    build: src/proxy
+    build: proxy
     init: true
     networks: [ingress, server-net]
     ports:
@@ -32,7 +34,7 @@ services:
 
   # The MCP server: the Model Context Protocol over Streamable HTTP.
   server:
-    build: src/mcp
+    build: mcp
     # The owner of the secrets: compose mounts the files with their host owner
     # and mode (0600). Set PROTON_MCP_UID and PROTON_MCP_GID when yours is
     # not 1000 (`id -u`, `id -g`).
@@ -52,7 +54,7 @@ services:
 
   # Proton Mail Bridge: IMAP and SMTP to your Proton account.
   mail:
-    build: src/mail
+    build: mail
     # Proton releases Bridge for Linux on amd64 only.
     platform: linux/amd64
     stdin_open: true

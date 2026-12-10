@@ -17,9 +17,10 @@ A row per address of yours (the sender), a column per contact (the
 recipient).
 
 ```csv
-sender \ recipient,    partner@example.org, *@example.com, *
-invoices@example.com,  read+send,           read+send,     read
-billing@example.com,   -,                   read+send,     -
+sender \ recipient,    *@example.com, partner@example.org, *
+invoices@example.com,  read+send,     read+send,           read
+jobs@example.com,      read+send,     -,                   read
+product@example.com,   read+send,     read+send,           -
 ```
 
 | Cell                | Means                                      |
@@ -35,8 +36,9 @@ billing@example.com,   -,                   read+send,     -
   An address gets what the sender has for it, for its domain and for `*`,
   together.
 
-Here `invoices@` writes to its partner and colleagues, and its mail with
-anyone can be seen. `billing@` only works within `example.com`.
+Here `invoices@` writes to colleagues and the partner, and its mail with
+anyone can be seen. `jobs@` reads mail from anyone and only writes to
+colleagues. `product@` works with colleagues and the partner.
 
 ## 🔑 Agent rules
 
@@ -44,10 +46,10 @@ Every agent has its own key, a bearer token. A row per token, a column per
 sender.
 
 ```csv
-token \ sender, invoices@example.com,        billing@example.com
-accountant,     INBOX:rw+Drafts:rw+send,     INBOX:ro
-triage,         INBOX:rw+Trash:rw,           -
-reader,         *:ro,                        *:ro
+token \ sender, invoices@example.com,     jobs@example.com,   product@example.com
+finance,        INBOX:rw+Drafts:rw+send,  -,                  -
+hr,             -,                        INBOX:rw+Trash:rw,  -
+product-owner,  INBOX:ro,                 -,                  *:ro
 ```
 
 | Cell             | Means                                         |
@@ -64,9 +66,9 @@ reader,         *:ro,                        *:ro
   and its domain add up, and `rw` wins over `ro`.
 - **`*:ro` and `*:rw` never include `send`.**
 
-Here the accountant handles invoices and may send from it, and only reads
-billing. Triage sorts invoices' mail and sends nothing. The reader reads
-everything and changes nothing.
+Here finance handles the invoices inbox and may send from it. HR sorts and
+bins applications to `jobs@` and sends nothing. The product owner reads all
+of `product@` and the invoices inbox, and changes nothing.
 
 > ℹ️ Write a folder name as `list_folders` shows it, such as
 > `Folders/Clients`. It can't hold `+`, `,` or `:`. Only `INBOX` ignores
@@ -117,8 +119,8 @@ other agents:
       "send": true,
       "folders": {"Drafts": "rw", "INBOX": "rw"},
       "recipients": {
-        "partner@example.org": "read+send",
         "*@example.com": "read+send",
+        "partner@example.org": "read+send",
         "*": "read"
       }
     }
@@ -135,9 +137,9 @@ The agent gets one sentence about its own call and the file that can allow
 it. Nothing about other tokens, senders or messages.
 
 ```text
-Token 'triage' has no send permission on invoices@example.com. The user can allow this in token-auth-matrix.csv; the server reads it at startup.
+Token 'hr' has no send permission on jobs@example.com. The user can allow this in token-auth-matrix.csv; the server reads it at startup.
 Sender invoices@example.com cannot send to someone@example.org. The user can allow this in mail-auth-matrix.csv; the server reads it at startup.
-Token 'triage' cannot see this message. The user can allow this in mail-auth-matrix.csv; the server reads it at startup.
+Token 'hr' cannot see this message. The user can allow this in mail-auth-matrix.csv; the server reads it at startup.
 ```
 
 - **Both files refuse:** both sentences, agent rules first.

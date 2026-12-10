@@ -3,8 +3,8 @@
 What the installer does, step by step. Prefer the installer: it does the
 same, checks every step, and is safe to run again.
 
-You need [Docker](https://docs.docker.com/get-docker/) with Compose, on an
-amd64 machine, a paid Proton Mail plan, and a copy of this repository.
+You need [Docker](https://docs.docker.com/get-docker/) with Compose, a paid
+Proton Mail plan, and a copy of this repository.
 
 ## 1️⃣ Sign in to Proton
 
@@ -60,8 +60,8 @@ Edit both. Every agent in `auth_tokens` needs a row of the same name in
 `token-auth-matrix.csv`, and every row needs an agent:
 
 ```csv
-token \ sender, invoices@example.com,     billing@example.com
-claude-code,    INBOX:rw+Drafts:rw+send,  INBOX:ro
+token \ sender, invoices@example.com,     jobs@example.com,   product@example.com
+claude-code,    INBOX:rw+Drafts:rw+send,  -,                  INBOX:ro
 ```
 
 What every cell means: [Authorization matrices](authorization-matrices.md).

@@ -7,12 +7,40 @@ proton-mcp lets AI agents work with your
 zero-trust gateway: every agent gets its own key and only the access you
 give it. Your Proton password and your mail never leave your machine.
 
+```mermaid
+%%{init: {"flowchart": {"subGraphTitleMargin": {"top": 4, "bottom": 18}}, "themeCSS": ".node rect, .cluster rect, .edgeLabel, .labelBkg { filter: none !important; box-shadow: none !important; } .edgeLabel, .edgeLabel p, .labelBkg { background-color: transparent !important; }"}}%%
+flowchart LR
+    agent["🤖 AI agent"]
+
+    subgraph host["🐳 Docker"]
+        proxy["🚪 Proxy<br/>127.0.0.1:8080"]
+        subgraph server-net["🔒 server-net · internal"]
+            server["🧮 MCP server<br/>key · access rules"]
+        end
+        subgraph mail-net["🔒 mail-net · internal"]
+            mail["📬 Proton Mail Bridge"]
+        end
+    end
+
+    proton["☁️ Proton"]
+
+    agent -- "MCP over HTTP" --> proxy
+    proxy --> server
+    server -- "IMAP · SMTP<br/>pinned TLS" --> mail
+    mail -- "mail-egress" --> proton
+
+    classDef box fill:transparent,stroke:#4A27B8,stroke-width:2px
+    classDef net fill:transparent,stroke:#5F37E1,stroke-width:1px,stroke-dasharray:4 3
+    class agent,proxy,server,mail,proton box
+    class host,server-net,mail-net net
+    linkStyle default stroke:#5F37E1,stroke-width:2px
+```
+
 > 🚧 Mail works today. Calendar and Drive are on the [roadmap](#-roadmap).
 
 ## 🧭 Contents
 
 - [Why proton-mcp](#-why-proton-mcp)
-- [How it works](#-how-it-works)
 - [Getting started](#-getting-started)
   - [Before you start](#-before-you-start)
   - [Install](#-install)
@@ -61,52 +89,12 @@ give it. Your Proton password and your mail never leave your machine.
   Mail stays on your machine. The audit log records every send, but never a
   recipient, subject or message.
 
-## 🧩 How it works
-
-Your agent talks to the MCP server. The server checks the agent's key and
-your access rules, then passes the request to Proton Mail Bridge, which
-talks to Proton.
-
-```mermaid
-%%{init: {"flowchart": {"subGraphTitleMargin": {"top": 4, "bottom": 18}}, "themeCSS": ".node rect, .cluster rect, .edgeLabel, .labelBkg { filter: none !important; box-shadow: none !important; } .edgeLabel, .edgeLabel p, .labelBkg { background-color: transparent !important; }"}}%%
-flowchart LR
-    agent["🤖 AI agent"]
-
-    subgraph host["🐳 Docker"]
-        proxy["🚪 Proxy<br/>127.0.0.1:8080"]
-        subgraph server-net["🔒 server-net · internal"]
-            server["🧮 MCP server<br/>key · access rules"]
-        end
-        subgraph mail-net["🔒 mail-net · internal"]
-            mail["📬 Proton Mail Bridge"]
-        end
-    end
-
-    proton["☁️ Proton"]
-
-    agent -- "MCP over HTTP" --> proxy
-    proxy --> server
-    server -- "IMAP · SMTP<br/>pinned TLS" --> mail
-    mail -- "mail-egress" --> proton
-
-    classDef box fill:transparent,stroke:#4A27B8,stroke-width:2px
-    classDef net fill:transparent,stroke:#5F37E1,stroke-width:1px,stroke-dasharray:4 3
-    class agent,proxy,server,mail,proton box
-    class host,server-net,mail-net net
-    linkStyle default stroke:#5F37E1,stroke-width:2px
-```
-
-Agents can list folders, list recent mail, search, read, draft, send, flag
-and move. They can't delete.
-
 ## 🚀 Getting started
 
 ### ✅ Before you start
 
 - **A paid Proton Mail plan.** Proton Mail Bridge needs one.
-- **[Docker](https://docs.docker.com/get-docker/) with Compose,**
-  on a 64-bit Intel or AMD machine (amd64): Proton ships the bridge for
-  that only.
+- **[Docker](https://docs.docker.com/get-docker/) with Compose.**
 - **An AI agent that speaks MCP,**
   such as [Claude Code](https://docs.claude.com/en/docs/claude-code/overview),
   [opencode](https://opencode.ai) or
@@ -153,9 +141,10 @@ starting from these examples. They live in `~/.config/proton-mcp`.
 exchange mail with. A row per address of yours, a column per contact.
 
 ```csv
-sender \ recipient,    partner@example.org, *@example.com, *
-invoices@example.com,  read+send,           read+send,     read
-billing@example.com,   -,                   read+send,     -
+sender \ recipient,    *@example.com, partner@example.org, *
+invoices@example.com,  read+send,     read+send,           read
+jobs@example.com,      read+send,     -,                   read
+product@example.com,   read+send,     read+send,           -
 ```
 
 | Cell        | Means                                                |
@@ -166,17 +155,18 @@ billing@example.com,   -,                   read+send,     -
 | `-`         | Nothing                                              |
 
 A contact is an address, `*@domain` for a whole domain, or `*` for
-everyone. Here `invoices@` writes to its partner and its colleagues, and can
-see its mail with anyone. `billing@` only works within `example.com`.
+everyone. Here `invoices@` writes to colleagues and the partner, and its
+mail with anyone can be seen. `jobs@` reads mail from anyone and only
+writes to colleagues. `product@` works with colleagues and the partner.
 
 **2. Agent rules** (`token-auth-matrix.csv`): what each agent may do as
 each of your addresses. A row per agent key, a column per address.
 
 ```csv
-token \ sender, invoices@example.com,        billing@example.com
-accountant,     INBOX:rw+Drafts:rw+send,     INBOX:ro
-triage,         INBOX:rw+Trash:rw,           -
-reader,         *:ro,                        *:ro
+token \ sender, invoices@example.com,     jobs@example.com,   product@example.com
+finance,        INBOX:rw+Drafts:rw+send,  -,                  -
+hr,             -,                        INBOX:rw+Trash:rw,  -
+product-owner,  INBOX:ro,                 -,                  *:ro
 ```
 
 | Cell        | Means                                                |
@@ -187,9 +177,10 @@ reader,         *:ro,                        *:ro
 | `send`      | Send as this address                                 |
 | `-`         | Nothing                                              |
 
-Join rights with `+`. Here the accountant handles invoices and may send
-from it, and only reads billing. Triage sorts invoices' inbox and sends
-nothing. The reader reads everything and changes nothing.
+Join rights with `+`. Here finance handles the invoices inbox and may send
+from it. HR sorts and bins applications to `jobs@` and sends nothing. The
+product owner reads all of `product@` and the invoices inbox, and changes
+nothing.
 
 > ✅ Anything not in the files is refused. Start small: you can always
 > allow more.

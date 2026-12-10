@@ -8,9 +8,11 @@ Proton Mail plan, and a copy of this repository.
 
 ## 1️⃣ Sign in to Proton
 
-Build the containers and open Proton Mail Bridge's own prompt:
+Build the containers and open Proton Mail Bridge's own prompt. Every
+`docker compose` command runs from `src/`, where `compose.yaml` is:
 
 ```bash
+cd src
 docker compose build
 docker compose run --rm mail init
 ```
@@ -40,27 +42,27 @@ cd -
 `auth_tokens` holds a `name=key` line per agent. Each key is at least 32
 characters.
 
-> ℹ️ Another folder: set `PROTON_MCP_CONFIG` to it in a `.env` file next to
+> ℹ️ Another folder: set `PROTON_MCP_CONFIG` to it in `src/.env`, next to
 > `compose.yaml`.
 
 > ℹ️ The server runs as the owner of these files, user and group 1000 by
 > default. If `id -u` or `id -g` says otherwise, set `PROTON_MCP_UID` and
-> `PROTON_MCP_GID` in `.env`.
+> `PROTON_MCP_GID` in `src/.env`.
 
 ## 3️⃣ Write the access rules
 
 Start from the examples:
 
 ```bash
-cp config/mail-auth-matrix.example.csv ~/.config/proton-mcp/mail-auth-matrix.csv
-cp config/token-auth-matrix.example.csv ~/.config/proton-mcp/token-auth-matrix.csv
+cp ../config/mail-auth-matrix.example.csv ~/.config/proton-mcp/mail-auth-matrix.csv
+cp ../config/token-auth-matrix.example.csv ~/.config/proton-mcp/token-auth-matrix.csv
 ```
 
 Edit both. Every agent in `auth_tokens` needs a row of the same name in
 `token-auth-matrix.csv`, and every row needs an agent:
 
 ```csv
-token \ sender, invoices@example.com,     jobs@example.com,   product@example.com
+token \ sender, invoices@example.com,     jobs@example.com,   support@example.com
 claude-code,    INBOX:rw+Drafts:rw+send,  -,                  INBOX:ro
 ```
 

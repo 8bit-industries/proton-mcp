@@ -44,12 +44,12 @@ STUB
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 }
 
-# release <tag> <file>: a release as package.sh makes one: compose.yaml,
+# release <tag> <file>: a release as package.sh makes one: src/compose.yaml,
 # src/mcp, the file, VERSION and FILES under proton-mcp/, its sha256 beside.
 release() {
   local tag=$1 stage="$BATS_TEST_TMPDIR/stage-$1"
   mkdir -p "$stage/proton-mcp/src/mcp" "$SRV/$tag"
-  printf 'services: {}\n' > "$stage/proton-mcp/compose.yaml"
+  printf 'services: {}\n' > "$stage/proton-mcp/src/compose.yaml"
   printf '%s\n' "$tag" > "$stage/proton-mcp/src/mcp/server.py"
   printf '%s\n' "$tag" > "$stage/proton-mcp/$2"
   printf '%s\n' "$tag" > "$stage/proton-mcp/VERSION"
@@ -149,8 +149,10 @@ fetch() {
 @test "replaces a clean git checkout of an earlier install, keeping what git does not track" {
   mkdir -p "$DIR"
   git init -q "$DIR"
-  printf 'services: {}\n' > "$DIR/compose.yaml"
-  git -C "$DIR" add compose.yaml
+  mkdir -p "$DIR/src/mcp"
+  printf 'services: {}\n' > "$DIR/src/compose.yaml"
+  mkdir -p "$DIR/src/mcp"
+  git -C "$DIR" add src/compose.yaml
   git -C "$DIR" -c user.name=t -c user.email=t@example.com commit -q -m first
   printf 'X=1\n' > "$DIR/.env"
   # Pushed: a remote that holds the commit, so nothing is unpushed.
@@ -167,8 +169,10 @@ fetch() {
 @test "refuses a git checkout with uncommitted changes" {
   mkdir -p "$DIR"
   git init -q "$DIR"
-  printf 'services: {}\n' > "$DIR/compose.yaml"
-  git -C "$DIR" add compose.yaml
+  mkdir -p "$DIR/src/mcp"
+  printf 'services: {}\n' > "$DIR/src/compose.yaml"
+  mkdir -p "$DIR/src/mcp"
+  git -C "$DIR" add src/compose.yaml
   fetch
   [ "$status" -eq 1 ]
   [[ "$output" == *"a git checkout with uncommitted changes"* ]]
@@ -178,8 +182,10 @@ fetch() {
 @test "replaces a clean git checkout from inside a git hook, whose repository is another" {
   mkdir -p "$DIR"
   git init -q "$DIR"
-  printf 'services: {}\n' > "$DIR/compose.yaml"
-  git -C "$DIR" add compose.yaml
+  mkdir -p "$DIR/src/mcp"
+  printf 'services: {}\n' > "$DIR/src/compose.yaml"
+  mkdir -p "$DIR/src/mcp"
+  git -C "$DIR" add src/compose.yaml
   git -C "$DIR" -c user.name=t -c user.email=t@example.com commit -q -m first
   git clone -q --bare "$DIR" "$BATS_TEST_TMPDIR/remote.git"
   git -C "$DIR" remote add origin "$BATS_TEST_TMPDIR/remote.git"
@@ -196,7 +202,9 @@ fetch() {
 @test "refuses a git checkout on a machine without git" {
   mkdir -p "$DIR"
   git init -q "$DIR"
-  printf 'services: {}\n' > "$DIR/compose.yaml"
+  mkdir -p "$DIR/src/mcp"
+  printf 'services: {}\n' > "$DIR/src/compose.yaml"
+  mkdir -p "$DIR/src/mcp"
   # Every command of the machine but git.
   mkdir -p "$BATS_TEST_TMPDIR/nogit"
   for f in /usr/local/bin/* /usr/bin/* /bin/*; do
@@ -212,8 +220,10 @@ fetch() {
 @test "refuses a git checkout with commits that were never pushed" {
   mkdir -p "$DIR"
   git init -q "$DIR"
-  printf 'services: {}\n' > "$DIR/compose.yaml"
-  git -C "$DIR" add compose.yaml
+  mkdir -p "$DIR/src/mcp"
+  printf 'services: {}\n' > "$DIR/src/compose.yaml"
+  mkdir -p "$DIR/src/mcp"
+  git -C "$DIR" add src/compose.yaml
   git -C "$DIR" -c user.name=t -c user.email=t@example.com commit -q -m first
   fetch
   [ "$status" -eq 1 ]
@@ -227,6 +237,13 @@ fetch() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"isn't proton-mcp"* ]]
   [ -f "$DIR/other" ]
+}
+
+@test "use_root points compose at src/compose.yaml" {
+  fetch
+  run bash -c 'source "$1"; ROOT=$2; use_root; printf "%s\n" "$COMPOSE_FILE"' _ "$BATS_TEST_DIRNAME/../install.sh" "$DIR"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$DIR/src/compose.yaml" ]
 }
 
 @test "sourced, it defines and runs nothing" {

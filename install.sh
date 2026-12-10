@@ -797,7 +797,7 @@ USAGE="  Safe to run again: it keeps what is set up and asks before changing it.
 
   PROTON_MCP_DIR      Where proton-mcp goes, run from GitHub (skips the question).
   PROTON_MCP_VERSION  The release to install, such as v0.1.0 (default: the latest)."
-ENV_FILE=".env"
+ENV_FILE="src/.env"
 UNINSTALL=0
 
 # own_flag FLAG: this script's own flag, --uninstall.
@@ -809,13 +809,18 @@ own_flag() {
 }
 
 # ── proton-mcp's own helpers ──────────────────────────────────────────────
+# is_install DIR: whether DIR is a proton-mcp installation.
+is_install() {
+  [[ -f $1/src/compose.yaml && -d $1/src/mcp ]]
+}
+
 # here: the checkout this script runs from. Empty under `curl | bash`, where
 # the script comes from stdin rather than a file.
 here() {
   local f="${BASH_SOURCE[0]:-}" d
   [[ -n "$f" && -f "$f" ]] || return 0
   d=$(cd "$(dirname "$(readlink -f "$f")")" && pwd)
-  [[ -f "$d/compose.yaml" && -d "$d/src/mcp" ]] && printf '%s' "$d"
+  is_install "$d" && printf '%s' "$d"
   return 0
 }
 ROOT=$(here) # empty until Download, run from GitHub
@@ -826,7 +831,7 @@ ASSET="proton-mcp.tar.gz" # the source of a release, with ASSET.sha256 beside it
 # files nor is a git checkout (own_files). secrets/ and the two matrices were
 # kept here before they moved to CONFIG_DIR, which move_config does after the
 # download.
-KEEP=(.env secrets config/mail-auth-matrix.csv config/token-auth-matrix.csv)
+KEEP=(src/.env secrets config/mail-auth-matrix.csv config/token-auth-matrix.csv)
 DEFAULT_DIR="$HOME/.8bit/proton-mcp"
 PROJECT="proton-mcp" # compose's project name: the stack, from any folder
 PORT=8080
@@ -1744,7 +1749,7 @@ fetch() {
     record "= $tag" "$dir"
     return 0
   fi
-  if [[ -e $dir && ! -f $dir/compose.yaml && -n $(ls -A "$dir" 2>/dev/null) ]]; then
+  if [[ -e $dir ]] && ! is_install "$dir" && [[ -n $(ls -A "$dir" 2>/dev/null) ]]; then
     error "$(tilde "$dir") exists and isn't proton-mcp"
     return 1
   fi
@@ -1766,7 +1771,7 @@ fetch() {
     return 1
   fi
   done_ "checked" "$ASSET of $tag against its sha256"
-  if ! tar -xzf "$tmp/$ASSET" -C "$tmp" || [[ ! -f $tmp/proton-mcp/compose.yaml ]]; then
+  if ! tar -xzf "$tmp/$ASSET" -C "$tmp" || ! is_install "$tmp/proton-mcp"; then
     rm -rf "$tmp"
     error "can't unpack $ASSET of $tag"
     return 1
@@ -1909,6 +1914,13 @@ vault_has() {
 authenticated() { vault_has "$VAULT"; }
 
 # ── --uninstall ───────────────────────────────────────────────────────────
+# use_root: work in ROOT, with compose pointed at src/compose.yaml, which
+# reads src/.env.
+use_root() {
+  cd "$ROOT" || exit 1
+  export COMPOSE_FILE="$ROOT/src/compose.yaml"
+}
+
 # installed_at: the installation folder, when one is found: this one, the
 # stack's (compose labels its containers with it), PROTON_MCP_DIR's or the
 # default.
@@ -1916,8 +1928,9 @@ installed_at() {
   local d stack pd=${PROTON_MCP_DIR:-}
   stack=$(docker ps -a --filter "label=com.docker.compose.project=$PROJECT" \
     --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null | head -n 1 || true)
-  for d in "$ROOT" "$stack" "${pd/#\~/$HOME}" "$DEFAULT_DIR"; do
-    if [[ -n $d && -f $d/compose.yaml && -d $d/src/mcp ]]; then
+  # Compose's working folder is src/, where compose.yaml is.
+  for d in "$ROOT" "${stack%/src}" "${pd/#\~/$HOME}" "$DEFAULT_DIR"; do
+    if [[ -n $d ]] && is_install "$d"; then
       printf '%s' "$d"
       return 0
     fi
@@ -1994,7 +2007,7 @@ uninstall() {
     "Then the secrets and the installation folder; --yes removes them all."
   dir=$(installed_at)
   if [[ -n $dir ]]; then
-    set_config "$dir/.env"
+    set_config "$dir/src/.env"
     done_ "found" "the installation folder: $(tilde "$dir")"
   else
     note "No installation folder found: only this machine's parts go."
@@ -2145,7 +2158,7 @@ if (( UNINSTALL )); then
 fi
 piped=0
 if [[ -n $ROOT ]]; then
-  cd "$ROOT"
+  use_root
   set_config
 else
   # From GitHub: the download comes after Prerequisites.
@@ -2244,7 +2257,7 @@ if (( piped )); then
     "Checks it against its sha256, and keeps .env. An up-to-date one stays as it is."
   fetch "$ROOT" || exit 1
   LINK_ROOT=$ROOT
-  cd "$ROOT"
+  use_root
   set_config
   move_config
   done_stage

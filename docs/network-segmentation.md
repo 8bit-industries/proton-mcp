@@ -44,7 +44,7 @@ certificate the server pins.
 
 The relays take clients from mail-net's subnet only, `10.143.25.0/28`, so
 nothing on `mail-egress`, the host included, reaches Bridge. Should that
-subnet clash with one of yours, set `PROTON_MCP_MAIL_SUBNET` in `.env`.
+subnet clash with one of yours, set `PROTON_MCP_MAIL_SUBNET` in `src/.env`.
 
 ---
 

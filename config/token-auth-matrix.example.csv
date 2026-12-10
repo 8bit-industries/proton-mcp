@@ -1,4 +1,4 @@
-token \ sender, invoices@example.com,        billing@example.com
-accountant,     INBOX:rw+Drafts:rw+send,     INBOX:ro
-triage,         INBOX:rw+Trash:rw,           -
-reader,         *:ro,                        *:ro
+token \ sender, invoices@example.com,     jobs@example.com,   product@example.com
+finance,        INBOX:rw+Drafts:rw+send,  -,                  -
+hr,             -,                        INBOX:rw+Trash:rw,  -
+product-owner,  INBOX:ro,                 -,                  *:ro

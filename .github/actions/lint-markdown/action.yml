@@ -1,0 +1,69 @@
+# Copy of the 8bit-industries shared action lint-markdown.
+# Do not edit it here: change the source and copy it again.
+name: Lint markdown
+description: >-
+  Lint the markdown of the checkout against the 8bit markdown style, with
+  markdownlint-cli2 and the style's own rules: emoji headings, a table of
+  contents in the root README.md, bold list titles, a line before every
+  section. Also runs the repository's own rules, the .cjs files in its
+  .github/configs/markdown-linter/rules/. A markdown file is a tracked file
+  ending in .md that no glob of default.ignore beside this action, or of the
+  repository's .github/configs/markdown-linter.ignore, leaves out. Fails
+  when the paths hold none.
+
+inputs:
+  paths:
+    description: >-
+      Directories or files to lint, one per line, relative to the checkout.
+      Defaults to the whole checkout.
+    required: false
+    default: .
+
+runs:
+  using: composite
+  steps:
+    # The pinned release is not here: it is in package.json, with the
+    # checksum of every package in package-lock.json, and Prepare reads the
+    # version from there.
+    - name: Prepare
+      id: prepare
+      shell: bash
+      env:
+        # Through the environment rather than interpolated into the script,
+        # so the input cannot inject shell.
+        PATHS: ${{ inputs.paths }}
+      run: '"$GITHUB_ACTION_PATH/prepare.sh"'
+
+    # The linter needs Node 22 or later, whatever the runner image carries.
+    - name: Set up Node
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 24
+
+    - name: Install linter
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/install.sh"'
+
+    - name: Lint markdown
+      id: lint
+      shell: bash
+      env:
+        TOOL: ${{ steps.prepare.outputs.tool }}
+      run: '"$GITHUB_ACTION_PATH/lint.sh"'
+
+    # Annotations, the result box with a link to the job summary, the log
+    # list and the summary table, from the SARIF written above, whether the
+    # lint passed or not. Run from the same checkout as this action.
+    - name: Report
+      if: always()
+      shell: bash
+      env:
+        TITLE: 📝 MARKDOWN LINTER
+        KIND: lint
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        REPORTS: ${{ steps.lint.outputs.reports }}
+        OUTCOME: ${{ steps.lint.outcome }}
+        STARTED_AT: ${{ steps.prepare.outputs.started-at }}
+        DEFAULT_LEVEL: error
+        CHECK_RUN_ID: ${{ job.check_run_id }}
+      run: '"$GITHUB_ACTION_PATH/../../scripts/report.sh"'

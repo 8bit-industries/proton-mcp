@@ -1,0 +1,165 @@
+# Copy of the 8bit-industries shared job template job.scan.yaml.
+# Do not edit it here: change the source and copy it again.
+name: job.scan
+
+on:
+  workflow_call:
+    inputs:
+      # Per subject: a boolean named after it that runs it (on by default),
+      # then what it covers, one path per
+      # line, relative to the checkout. One set per subject, so narrowing or
+      # switching off one scan leaves the others whole.
+      secrets:
+        description: Run `🛡️ scan / 🤫 secrets`.
+        type: boolean
+        default: true
+      secrets-paths:
+        description: >-
+          Paths whose git history `🛡️ scan / 🤫 secrets` scans. Defaults to the
+          whole history.
+        type: string
+        default: .
+
+      workflows:
+        description: Run `🛡️ scan / 📜 workflows`.
+        type: boolean
+        default: true
+      workflows-paths:
+        description: Directories or files for `🛡️ scan / 📜 workflows`. Defaults to the whole checkout.
+        type: string
+        default: .
+
+      dependencies:
+        description: Run `🛡️ scan / 🕸️ dependencies`.
+        type: boolean
+        default: true
+      dependencies-paths:
+        description: Directories searched for lockfiles by `🛡️ scan / 🕸️ dependencies`. Defaults to the whole checkout.
+        type: string
+        default: .
+
+      code:
+        description: Run `🛡️ scan / 🐛 code`.
+        type: boolean
+        default: true
+      code-paths:
+        description: Directories or files for `🛡️ scan / 🐛 code`. Defaults to the whole checkout.
+        type: string
+        default: .
+      code-languages:
+        description: >-
+          Rule packs for `🛡️ scan / 🐛 code`, e.g. "terraform bash". Empty (the
+          default) detects them from the tracked files under code-paths.
+        type: string
+        default: ""
+
+      iac:
+        description: Run `🛡️ scan / 🏗️ iac`.
+        type: boolean
+        default: true
+      iac-paths:
+        description: Directories or files for `🛡️ scan / 🏗️ iac`. Defaults to the whole checkout.
+        type: string
+        default: .
+
+      # `🛡️ scan / 🐳 images` scans an artifact, so it takes no paths.
+      images:
+        description: >-
+          Run `🛡️ scan / 🐳 images`; needs `image-artifact`. Switch it off in a
+          repository without an image to scan.
+        type: boolean
+        default: true
+      image-artifact:
+        description: >-
+          Name of an artifact of this run holding the images to scan, one
+          *.tar each, the output of `docker save -o <name>.tar <image>`;
+          every *.tar in it is scanned. Required with `images`.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    name: 🤫 secrets
+    if: inputs.secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # scans history, not just the diff
+          persist-credentials: false
+      - uses: ./.github/actions/scan-secrets
+        with:
+          paths: ${{ inputs.secrets-paths }}
+
+  workflows:
+    name: 📜 workflows
+    if: inputs.workflows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/scan-workflows
+        with:
+          paths: ${{ inputs.workflows-paths }}
+
+  dependencies:
+    name: 🕸️ dependencies
+    if: inputs.dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/scan-dependencies
+        with:
+          paths: ${{ inputs.dependencies-paths }}
+
+  code:
+    name: 🐛 code
+    if: inputs.code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/scan-code
+        with:
+          paths: ${{ inputs.code-paths }}
+          languages: ${{ inputs.code-languages }}
+
+  iac:
+    name: 🏗️ iac
+    if: inputs.iac
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/scan-iac
+        with:
+          paths: ${{ inputs.iac-paths }}
+
+  # With `images` on and no `image-artifact`, scan-images fails in its
+  # first step, and with an artifact that holds no *.tar, in its scan. Every
+  # *.tar of the artifact is scanned, each with its own SARIF.
+  images:
+    name: 🐳 images
+    if: inputs.images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The image is an artifact, so only .github/configs is checked out,
+          # plus the action and its scripts for the `./` step here.
+          sparse-checkout: |
+            .github/configs
+            .github/actions
+            .github/scripts
+      - uses: ./.github/actions/scan-images
+        with:
+          artifact: ${{ inputs.image-artifact }}

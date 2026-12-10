@@ -1,0 +1,156 @@
+name: proton-mcp
+
+# What a run is called in the list of runs: the Pipeline, the branch it runs
+# for and, for a pull request, its title.
+run-name: "proton-mcp ${{ github.head_ref || github.ref_name }}${{ github.event.pull_request.title && format(': {0}', github.event.pull_request.title) || '' }}"
+
+# No `paths` filter, on purpose: a Pipeline that never starts never reports
+# its gate, and the pull request waits for ever.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Runs on main one after another, never cancelled: a run works out its
+# version from the tags, so it waits for the release of the run before it,
+# or two merges in a row would both version and release the same tag. A
+# run that waits behind another waiting one is cancelled by GitHub; the
+# later run versions its commits too. Every other ref runs at once.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && 'main' || github.run_id }}
+  cancel-in-progress: false
+
+# The fast shape: every check starts right after detect-changes, in parallel.
+# The pre-commit hooks run the same checks before a commit. A public
+# repository cannot call the organisation's reusable workflows and actions,
+# so it runs Copies of them, from its own .github/workflows and
+# .github/actions: never edit one, copy them again.
+jobs:
+  detect-changes:
+    name: ⚛️ proton-mcp
+    uses: ./.github/workflows/job.detect-changes.yaml
+    with:
+      paths: |
+        **
+
+  scan:
+    name: 🛡️ scan
+    # `build` saves mail.tar, mcp.tar and proxy.tar into the `images` artifact.
+    needs: [detect-changes, build]
+    if: needs.detect-changes.outputs.detected == 'true'
+    uses: ./.github/workflows/job.scan.yaml
+    with:
+      image-artifact: images
+
+  lint:
+    name: 🧹 lint
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.detected == 'true'
+    uses: ./.github/workflows/job.lint.yaml
+
+  build:
+    name: 🔨 build / 🐳 images
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.detected == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The images of .github/configs/image-builder.yaml, uploaded as the
+      # `images` artifact the scan reads.
+      - uses: ./.github/actions/build-images
+
+  test:
+    name: 🧪 test / 🐍 python
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.detected == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/test-python
+
+  # The tests of install.sh's release download, tests/install.bats, and of
+  # build-tarball's package.sh, the .bats file beside it.
+  test-shell:
+    name: 🧪 test / 🐚 shell
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.detected == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/test-shell
+
+  version:
+    name: 🏷️ version / 🔖 semver
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.detected == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history and its tags: a version is worked out from them.
+          fetch-depth: 0
+      - id: version
+        uses: ./.github/actions/version
+
+  # The assets of a release: the source as proton-mcp.tar.gz, its sha256 and
+  # install.sh, which downloads them. Built on every run, released from main.
+  build-tarball:
+    name: 🔨 build / 📦 tarball
+    needs: [detect-changes, version]
+    if: needs.detect-changes.outputs.detected == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-tarball
+        with:
+          version: ${{ needs.version.outputs.version }}
+
+  security-gate:
+    name: ⚛️ proton-mcp
+    needs: [detect-changes, scan, lint, build, test, test-shell, version, build-tarball]
+    if: always()
+    uses: ./.github/workflows/job.security-gate.yaml
+    with:
+      name: proton-mcp
+      needs: ${{ toJSON(needs) }}
+      detected: ${{ needs.detect-changes.outputs.detected }}
+
+  # A release only from main, and only when the version is a new one: a
+  # feat, fix or breaking commit since the last tag (the version action).
+  release:
+    name: 🎁 release / 🐙 github
+    needs: [detect-changes, security-gate, version, build-tarball]
+    if: >-
+      github.ref == 'refs/heads/main'
+      && needs.detect-changes.outputs.detected == 'true'
+      && needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # creates the release and its tag
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/release-github
+        with:
+          artifact-name: release-assets
+          directory: ${{ runner.temp }}/release-assets
+          tag: ${{ needs.version.outputs.tag }}

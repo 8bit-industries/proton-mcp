@@ -1,0 +1,65 @@
+# Copy of the 8bit-industries shared action scan-iac.
+# Do not edit it here: change the source and copy it again.
+name: Scan infrastructure as code
+description: >-
+  Scan Terraform, Dockerfiles and Kubernetes manifests in the checkout for
+  HIGH and CRITICAL misconfiguration, with trivy config. Silence a finding in
+  place with `#trivy:ignore:<id>` on the line above it, or above its resource
+  to cover the whole resource, and the reason on the line above that, or in
+  the repository's .github/configs/iac-scanner.yaml. Leaves out what
+  default.ignore beside this action and the repository's
+  .github/configs/iac-scanner.ignore match. Fails when the paths hold none
+  of these.
+
+inputs:
+  paths:
+    description: >-
+      Files or directories to scan, one per line, relative to the checkout.
+      Defaults to the whole checkout.
+    required: false
+    default: .
+
+runs:
+  using: composite
+  steps:
+    # The pinned release: version and the sha256 of its asset, bumped
+    # together (job.scan.yaml says how).
+    - name: Prepare
+      id: prepare
+      shell: bash
+      env:
+        TRIVY_VERSION: 0.76.2
+        TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+        # Through the environment rather than interpolated into the script,
+        # so the input cannot inject shell.
+        PATHS: ${{ inputs.paths }}
+      run: '"$GITHUB_ACTION_PATH/prepare.sh"'
+
+    - name: Install scanner
+      shell: bash
+      env:
+        TRIVY_VERSION: ${{ steps.prepare.outputs.version }}
+        TRIVY_SHA256: ${{ steps.prepare.outputs.sha256 }}
+      run: '"$GITHUB_ACTION_PATH/install.sh"'
+
+    - name: Scan configuration
+      id: scan
+      shell: bash
+      env:
+        TOOL: ${{ steps.prepare.outputs.tool }}
+      run: '"$GITHUB_ACTION_PATH/scan.sh"'
+
+    # Annotations, the result box with a link to the job summary, the log
+    # list and the summary table, from the SARIF written above, whether the
+    # scan passed or not. Run from the same checkout as this action.
+    - name: Report
+      if: always()
+      shell: bash
+      env:
+        TITLE: 🏗️ IAC SCANNER
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        REPORTS: ${{ steps.scan.outputs.reports }}
+        OUTCOME: ${{ steps.scan.outcome }}
+        STARTED_AT: ${{ steps.prepare.outputs.started-at }}
+        CHECK_RUN_ID: ${{ job.check_run_id }}
+      run: '"$GITHUB_ACTION_PATH/../../scripts/report.sh"'

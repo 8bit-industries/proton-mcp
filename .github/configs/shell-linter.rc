@@ -1,0 +1,17 @@
+# Copy of the 8bit-industries default configuration shell-linter.rc.
+# Do not edit it here: change the source and copy it again, or
+# replace this file with the repository's own.
+# shellcheck 0.11.0 configuration for `🧹 lint / 🐚 shell`.
+# Docs: https://github.com/koalaman/shellcheck/wiki/Directive#shellcheckrc-file
+#
+# The org default, used by this repository and any other without its own
+# .github/configs/shell-linter.rc. A repository's own file replaces this one. It
+# is copied into public repositories as is, so it holds only what applies to
+# every repository; an exception for one line is an inline
+# `# shellcheck disable=SC<code>` above it, with the reason.
+
+# Follow `source` and `.` into the files they name, so a sourced helper's
+# functions and variables are known where they are used. A `source=` path is
+# read from the script's own directory, wherever the lint runs from.
+external-sources=true
+source-path=SCRIPTDIR

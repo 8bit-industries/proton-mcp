@@ -1,0 +1,126 @@
+# Copy of the 8bit-industries shared job template job.lint.yaml.
+# Do not edit it here: change the source and copy it again.
+name: job.lint
+
+on:
+  workflow_call:
+    inputs:
+      # Per subject: a boolean named after it that runs it, then what it
+      # covers, one path per line, relative to the checkout.
+      workflows:
+        description: Run `🧹 lint / 🧽 workflows`.
+        type: boolean
+        default: true
+      workflows-paths:
+        description: >-
+          Directories holding workflows, or workflow files, for
+          `🧹 lint / 🧽 workflows`. Defaults to the whole checkout.
+        type: string
+        default: .
+
+      shell:
+        description: Run `🧹 lint / 🐚 shell`.
+        type: boolean
+        default: true
+      shell-paths:
+        description: Directories or files for `🧹 lint / 🐚 shell`. Defaults to the whole checkout.
+        type: string
+        default: .
+      shell-severity:
+        description: >-
+          The lowest shellcheck level `🧹 lint / 🐚 shell` reports and fails on:
+          error, warning, info or style.
+        type: string
+        default: warning
+
+      markdown:
+        description: Run `🧹 lint / 📝 markdown`.
+        type: boolean
+        default: true
+      markdown-paths:
+        description: Directories or files for `🧹 lint / 📝 markdown`. Defaults to the whole checkout.
+        type: string
+        default: .
+
+      python:
+        description: Run `🧹 lint / 🐍 python`, the lint and the format check.
+        type: boolean
+        default: true
+      python-paths:
+        description: Directories or files for `🧹 lint / 🐍 python`. Defaults to the whole checkout.
+        type: string
+        default: .
+
+      agents:
+        description: Run `🧹 lint / 🤖 agents`.
+        type: boolean
+        default: true
+      agents-paths:
+        description: Directories or files for `🧹 lint / 🤖 agents`. Defaults to the whole checkout.
+        type: string
+        default: .
+
+permissions:
+  contents: read
+
+jobs:
+  workflows:
+    name: 🧽 workflows
+    if: inputs.workflows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lint-workflows
+        with:
+          paths: ${{ inputs.workflows-paths }}
+
+  shell:
+    name: 🐚 shell
+    if: inputs.shell
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lint-shell
+        with:
+          paths: ${{ inputs.shell-paths }}
+          severity: ${{ inputs.shell-severity }}
+
+  markdown:
+    name: 📝 markdown
+    if: inputs.markdown
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lint-markdown
+        with:
+          paths: ${{ inputs.markdown-paths }}
+
+  python:
+    name: 🐍 python
+    if: inputs.python
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lint-python
+        with:
+          paths: ${{ inputs.python-paths }}
+
+  agents:
+    name: 🤖 agents
+    if: inputs.agents
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lint-agents
+        with:
+          paths: ${{ inputs.agents-paths }}

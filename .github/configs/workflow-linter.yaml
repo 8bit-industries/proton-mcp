@@ -1,0 +1,29 @@
+# Copy of the 8bit-industries default configuration workflow-linter.yaml.
+# Do not edit it here: change the source and copy it again, or
+# replace this file with the repository's own.
+# actionlint 1.7.12 configuration for `🧹 lint / 🧽 workflows`.
+# Docs: https://github.com/rhysd/actionlint/blob/v1.7.12/docs/config.md
+#
+# The org default, used by this repository and any other without its own
+# .github/configs/workflow-linter.yaml.
+# A repository's own file replaces this one. It is copied into public
+# repositories as is, so it holds only what applies to every repository.
+
+# Runner labels beyond GitHub's hosted ones. None: a `runs-on` label that is
+# not a GitHub-hosted runner is an error, which catches a typo. A repository
+# with self-hosted runners lists their labels in its own file.
+self-hosted-runner:
+  labels: []
+
+# The names `vars.<name>` may use. Unchecked: each repository sets its own
+# variables, and a list here could not know them.
+config-variables: null
+
+# A finding that does not apply is ignored narrowly, for one file and one
+# message, with the reason above it:
+#
+# paths:
+#   .github/workflows/release.yaml:
+#     ignore:
+#       # set by the deployment environment, which actionlint cannot see
+#       - 'property "deploy_token" is not defined'

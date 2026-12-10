@@ -1,0 +1,7 @@
+# actionlint 1.7.12 default exclusions of `🧹 lint / 🧽 workflows`: the
+# workflows no repository lints, one git glob per line, relative to the
+# repository. A repository's own .github/configs/workflow-linter.ignore adds
+# to it.
+# Docs: https://git-scm.com/docs/gitglossary#Documentation/gitglossary.txt-glob
+#
+# None: every workflow a repository tracks is its own.

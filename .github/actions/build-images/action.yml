@@ -1,0 +1,70 @@
+# Copy of the 8bit-industries shared action build-images.
+# Do not edit it here: change the source and copy it again.
+name: Build images
+description: >-
+  Build the container images a repository's .github/configs/image-builder.yaml
+  lists, save each with `docker save` to <name>.tar, and upload them as one
+  artifact, for scan-images. Needs a checkout and Docker. Fails when the
+  config is missing or wrong, and when a build does. On a machine the
+  images go to a folder of its own instead of an artifact: IMAGES_DIR.
+
+inputs:
+  artifact:
+    description: Name of the artifact the images are uploaded as, one *.tar each.
+    required: false
+    default: images
+
+runs:
+  using: composite
+  steps:
+    # First, so the heading is the first thing in the log. It checks the
+    # config, before anything is built.
+    - name: Prepare
+      id: prepare
+      shell: bash
+      env:
+        # Through the environment rather than interpolated into the script,
+        # so the input cannot inject shell.
+        ARTIFACT: ${{ inputs.artifact }}
+        # Empty on a runner, also when the job has a variable of that name:
+        # only .github/scripts/run-action.sh gives a folder, with --env.
+        IMAGES_DIR: ""
+      run: '"$GITHUB_ACTION_PATH/prepare.sh"'
+
+    # IMAGES_DIR is the folder the upload below takes the images from. On a
+    # machine .github/scripts/run-action.sh skips the upload when --env
+    # gives IMAGES_DIR, a folder of the machine's own for the images.
+    - name: Build images
+      id: build
+      shell: bash
+      env:
+        IMAGES: ${{ steps.prepare.outputs.images }}
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        IMAGES_DIR: ${{ runner.temp }}/build-images
+      run: '"$GITHUB_ACTION_PATH/build.sh"'
+
+    - id: upload
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ runner.temp }}/build-images
+        retention-days: 1
+        if-no-files-found: error
+
+    # The result box with the images built, whether the build passed or
+    # not. The outcome is Build's, unless Prepare or the upload failed. Run
+    # from the same checkout as this action.
+    - name: Report
+      if: always()
+      shell: bash
+      env:
+        TITLE: 🐳 IMAGE BUILDER
+        KIND: build
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        OUTCOME: ${{ steps.build.outcome }}
+        OUTCOME_BEFORE: ${{ steps.prepare.outcome }}
+        OUTCOME_AFTER: ${{ steps.upload.outcome }}
+        RESULT: ${{ steps.build.outputs.result }}
+        STARTED_AT: ${{ steps.prepare.outputs.started-at }}
+        CHECK_RUN_ID: ${{ job.check_run_id }}
+      run: '"$GITHUB_ACTION_PATH/../../scripts/report.sh"'

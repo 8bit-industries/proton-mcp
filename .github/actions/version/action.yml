@@ -1,0 +1,67 @@
+# Copy of the 8bit-industries shared action version.
+# Do not edit it here: change the source and copy it again.
+name: Version
+description: >-
+  Work out the version of the commit of the run with GitVersion, from the
+  tags and the conventional commits since the last one: SemVer, `v`
+  before it in the tag. A commit on the main branch gets a plain version
+  (1.2.0), any other a prerelease (1.2.0-pr.12.3). Says whether the
+  version is one to release: a plain version that has no tag yet and is not
+  0.0.0. The calling job checks out with fetch-depth 0, so the history and
+  the tags are there. Fails when GitVersion cannot work out a version.
+
+outputs:
+  version:
+    description: The version, SemVer without `v`, such as 1.2.0 or 1.2.0-pr.12.3.
+    value: ${{ steps.version.outputs.version }}
+  tag:
+    description: The version's tag, `v` and the version, such as v1.2.0.
+    value: ${{ steps.version.outputs.tag }}
+  release:
+    description: >-
+      "true" when the version is one to release: no prerelease, no tag yet,
+      and not 0.0.0. "false" otherwise.
+    value: ${{ steps.version.outputs.release }}
+
+runs:
+  using: composite
+  steps:
+    # The pinned release: version and the sha256 of its asset, bumped
+    # together (job.scan.yaml says how).
+    - name: Prepare
+      id: prepare
+      shell: bash
+      env:
+        GITVERSION_VERSION: 7.0.1
+        GITVERSION_SHA256: c7aa20fb7bf4f3cfbbe7e04bbfd5900ce541569db6595cda711707ec530bc1de
+      run: '"$GITHUB_ACTION_PATH/prepare.sh"'
+
+    - name: Install version calculator
+      shell: bash
+      env:
+        GITVERSION_VERSION: ${{ steps.prepare.outputs.version }}
+        GITVERSION_SHA256: ${{ steps.prepare.outputs.sha256 }}
+      run: '"$GITHUB_ACTION_PATH/install.sh"'
+
+    - name: Version
+      id: version
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/version.sh"'
+
+    # The result box with the version and whether it is one to release,
+    # whether the step passed or not. Run from the same checkout as this
+    # action.
+    - name: Report
+      if: always()
+      shell: bash
+      env:
+        TITLE: 🔖 VERSION CALCULATOR
+        KIND: version
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        OUTCOME: ${{ steps.version.outcome }}
+        # A shallow checkout fails Prepare, which skips the version.
+        OUTCOME_BEFORE: ${{ steps.prepare.outcome }}
+        STARTED_AT: ${{ steps.prepare.outputs.started-at }}
+        RESULT: ${{ steps.version.outputs.result }}
+        CHECK_RUN_ID: ${{ job.check_run_id }}
+      run: '"$GITHUB_ACTION_PATH/../../scripts/report.sh"'

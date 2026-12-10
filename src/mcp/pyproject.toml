@@ -1,0 +1,17 @@
+[project]
+name = "proton-mcp"
+version = "0.1.0"
+description = "Proton Mail for AI agents, through Proton Mail Bridge and an authorization matrix"
+requires-python = ">=3.12"
+dependencies = [
+  "mcp>=2.3,<3",
+  "uvicorn>=0.31",
+]
+
+[tool.uv]
+# An application, not a package: the image runs `python -m proton_mcp` from
+# this folder, so only the dependencies are installed.
+package = false
+# Nothing published in the last two weeks: a hijacked release has had time
+# to be noticed. Move this date forward with every `uv lock --upgrade`.
+exclude-newer = "2026-11-21T00:00:00Z"

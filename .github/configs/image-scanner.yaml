@@ -1,0 +1,130 @@
+# grype configuration for `🛡️ scan / 🐳 images`: the org default
+# (fail on HIGH and above that has a fix), plus the findings in Proton's
+# own Bridge binary that this repository cannot fix.
+# Docs: https://oss.anchore.com/docs/reference/grype/configuration/
+
+fail-on-severity: high
+only-fixed: true
+
+# Proton Mail Bridge 3.27.2 (src/mail/VERSION), the newest release, is built
+# with Go 1.26.1 and older golang.org/x/net and grpc modules. The image runs
+# Proton's own binary, its signature checked against Proton's key: rebuilding
+# it with a newer Go would drop that check. Bridge listens only on the pod's
+# loopback, reached by the MCP server alone, and speaks TLS to Proton's API.
+#
+# Each rule matches one advisory in /usr/local/bin/bridge only, so the same
+# advisory anywhere else in the image still fails the scan. On every Bridge
+# update, delete this list, run the scan, and add back only what is left.
+ignore:
+  # google.golang.org/grpc v1.82.1, fixed in 1.82.2: https://github.com/advisories/GHSA-2v4p-qf9q-27wj
+  - vulnerability: GHSA-2v4p-qf9q-27wj
+    package:
+      location: /usr/local/bin/bridge
+  # google.golang.org/grpc v1.82.1, fixed in 1.83.1: https://github.com/advisories/GHSA-vp52-pcj8-j9qc
+  - vulnerability: GHSA-vp52-pcj8-j9qc
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-4866
+  - vulnerability: GO-2026-4866
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-4870
+  - vulnerability: GO-2026-4870
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-4918
+  - vulnerability: GO-2026-4918
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-4946
+  - vulnerability: GO-2026-4946
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-4947
+  - vulnerability: GO-2026-4947
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-4971
+  - vulnerability: GO-2026-4971
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-4977
+  - vulnerability: GO-2026-4977
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-4981
+  - vulnerability: GO-2026-4981
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-4986
+  - vulnerability: GO-2026-4986
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1 and golang.org/x/net v0.56.0: https://pkg.go.dev/vuln/GO-2026-5026
+  - vulnerability: GO-2026-5026
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-5037
+  - vulnerability: GO-2026-5037
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-5038
+  - vulnerability: GO-2026-5038
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-5942
+  - vulnerability: GO-2026-5942
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-5972
+  - vulnerability: GO-2026-5972
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-6088
+  - vulnerability: GO-2026-6088
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-6090
+  - vulnerability: GO-2026-6090
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1 and golang.org/x/net v0.56.0: https://pkg.go.dev/vuln/GO-2026-6603
+  - vulnerability: GO-2026-6603
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-6605
+  - vulnerability: GO-2026-6605
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-6607
+  - vulnerability: GO-2026-6607
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-6608
+  - vulnerability: GO-2026-6608
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-6610
+  - vulnerability: GO-2026-6610
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1 and golang.org/x/net v0.56.0: https://pkg.go.dev/vuln/GO-2026-6611
+  - vulnerability: GO-2026-6611
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1 and golang.org/x/net v0.56.0: https://pkg.go.dev/vuln/GO-2026-6612
+  - vulnerability: GO-2026-6612
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1: https://pkg.go.dev/vuln/GO-2026-6613
+  - vulnerability: GO-2026-6613
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1 and golang.org/x/net v0.56.0: https://pkg.go.dev/vuln/GO-2026-6617
+  - vulnerability: GO-2026-6617
+    package:
+      location: /usr/local/bin/bridge
+  # Go stdlib 1.26.1 and golang.org/x/net v0.56.0: https://pkg.go.dev/vuln/GO-2026-6860
+  - vulnerability: GO-2026-6860
+    package:
+      location: /usr/local/bin/bridge

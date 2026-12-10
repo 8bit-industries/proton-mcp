@@ -1,0 +1,3 @@
+# Python's bytecode from a local run, at any depth: the image compiles its own.
+**/__pycache__
+**/*.pyc

@@ -1,0 +1,46 @@
+# The MCP server: Python with the dependencies uv.lock pins, as an
+# unprivileged user. uv is only in the build stage.
+
+FROM ghcr.io/astral-sh/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d AS uv
+
+# ── build ────────────────────────────────────────────────────────────────────
+FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS build
+
+COPY --from=uv /uv /usr/local/bin/uv
+# The lock's exact versions, each checked against its hash; wheels only, so
+# no package runs a build script; the image's own Python, never a download.
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-build
+
+# ── runtime ──────────────────────────────────────────────────────────────────
+FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+
+# openssl's (3.5.10) and glibc's (2.41-12+deb13u6) Debian security
+# updates, newer than the newest base image: by name, so nothing else
+# changes. Drop each once the base has it. Then the user: compose runs it
+# as the owner of the secret files instead, so the state folder is writable
+# by any user, sticky like /tmp.
+RUN apt-get update \
+ && apt-get install --yes --no-install-recommends --only-upgrade \
+      libc-bin libc6 libssl3t64 openssl openssl-provider-legacy \
+ && apt-get clean \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --no-create-home --uid 10002 --user-group mcp \
+ && install -d -m 1777 /var/lib/proton-mcp
+
+COPY --from=build /opt/venv /opt/venv
+COPY proton_mcp /app/proton_mcp
+
+ENV PATH=/opt/venv/bin:$PATH \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+WORKDIR /app
+USER mcp
+
+ENTRYPOINT ["python", "-m", "proton_mcp"]
+CMD ["serve"]

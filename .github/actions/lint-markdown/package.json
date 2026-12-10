@@ -1,0 +1,12 @@
+{
+  "name": "lint-markdown",
+  "private": true,
+  "description": "The markdown linter of lint-markdown and its SARIF formatter, pinned by package-lock.json. katex is overridden: the linter only reads math, never renders it, and the 0.16 its parser asks for has CVE-2026-103923.",
+  "dependencies": {
+    "markdownlint-cli2": "0.24.1",
+    "markdownlint-cli2-formatter-sarif": "0.0.5"
+  },
+  "overrides": {
+    "katex": "0.19.1"
+  }
+}

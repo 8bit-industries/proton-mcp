@@ -1,0 +1,24 @@
+# Copy of the 8bit-industries default configuration iac-scanner.yaml.
+# Do not edit it here: change the source and copy it again, or
+# replace this file with the repository's own.
+# trivy 0.76.2 configuration for `🛡️ scan / 🏗️ iac`, in the format of
+# trivy's .trivyignore.yaml: the findings a repository accepts.
+# Docs: https://trivy.dev/latest/docs/configuration/filtering/#trivyignoreyaml
+#
+# The org default, used by any repository without its own
+# .github/configs/iac-scanner.yaml: no finding is accepted. A repository's own
+# file replaces this one. Prefer an inline `#trivy:ignore:<id>` on the line
+# above the finding or its resource, with the reason above it; accept a
+# finding here only when it applies to more than one place, with the reason
+# as its statement, the paths it applies to and a date to look again, after
+# which it fails the scan again. trivy reads those paths relative to each
+# path the scan is given: the repository, with the default paths. The paths
+# the scan leaves out altogether are in .github/configs/iac-scanner.ignore,
+# not here.
+#
+# misconfigurations:
+#   - id: AWS-0086
+#     statement: every bucket under website/ is public on purpose, it serves the website
+#     paths:
+#       - "website/**"
+#     expired_at: 2027-06-30

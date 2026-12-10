@@ -1,0 +1,73 @@
+# Copy of the 8bit-industries shared action scan-images.
+# Do not edit it here: change the source and copy it again.
+name: Scan images
+description: >-
+  Scan container images for known vulnerabilities, with grype. The images
+  are an artifact of this run holding one or more *.tar, each the output of
+  `docker save -o <name>.tar <image>`, scanned in name order against one
+  update of the vulnerability database. By default, fails on HIGH and above
+  that have a fix (.github/configs/image-scanner.yaml), after scanning every
+  image, and when the artifact holds no *.tar. On a machine, a folder
+  holding the *.tar stands in for the artifact: IMAGES_DIR.
+
+inputs:
+  artifact:
+    description: Name of the artifact holding the images, one *.tar each.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The pinned release: version and the sha256 of its asset, bumped
+    # together (job.scan.yaml says how).
+    - name: Prepare
+      id: prepare
+      shell: bash
+      env:
+        GRYPE_VERSION: 0.121.3
+        GRYPE_SHA256: e9da18cc1429e786722e32161288103600efffd8e483c90761f90485bd1bec85
+        # Through the environment rather than interpolated into the script,
+        # so the input cannot inject shell.
+        ARTIFACT: ${{ inputs.artifact }}
+        # Empty on a runner, also when the job has a variable of that name:
+        # only .github/scripts/run-action.sh gives a folder, with --env.
+        IMAGES_DIR: ""
+      run: '"$GITHUB_ACTION_PATH/prepare.sh"'
+
+    - name: Install scanner
+      shell: bash
+      env:
+        GRYPE_VERSION: ${{ steps.prepare.outputs.version }}
+        GRYPE_SHA256: ${{ steps.prepare.outputs.sha256 }}
+      run: '"$GITHUB_ACTION_PATH/install.sh"'
+
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ runner.temp }}/scan-images
+
+    # IMAGES_DIR is where the download above put the images. On a machine
+    # .github/scripts/run-action.sh skips the download when --env gives
+    # IMAGES_DIR, a folder of the machine's own that holds the *.tar.
+    - name: Scan images
+      id: scan
+      shell: bash
+      env:
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        IMAGES_DIR: ${{ runner.temp }}/scan-images
+      run: '"$GITHUB_ACTION_PATH/scan.sh"'
+
+    # Annotations, the result box with a link to the job summary, the log
+    # list and the summary table, from the SARIF written above, whether the
+    # scan passed or not. Run from the same checkout as this action.
+    - name: Report
+      if: always()
+      shell: bash
+      env:
+        TITLE: 🐳 IMAGE SCANNER
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        REPORTS: ${{ steps.scan.outputs.reports }}
+        OUTCOME: ${{ steps.scan.outcome }}
+        STARTED_AT: ${{ steps.prepare.outputs.started-at }}
+        CHECK_RUN_ID: ${{ job.check_run_id }}
+      run: '"$GITHUB_ACTION_PATH/../../scripts/report.sh"'

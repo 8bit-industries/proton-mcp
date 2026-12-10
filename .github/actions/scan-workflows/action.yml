@@ -1,0 +1,75 @@
+# Copy of the 8bit-industries shared action scan-workflows.
+# Do not edit it here: change the source and copy it again.
+name: Scan workflows
+description: >-
+  Scan the GitHub Actions workflows and composite actions of the checkout for
+  security problems, with zizmor: template injection, unpinned actions,
+  credentials left in a checkout, overbroad permissions. Leaves out what
+  default.ignore beside this action and the repository's
+  .github/configs/workflow-scanner.ignore match. Fails when the paths hold no
+  workflow or action.
+
+inputs:
+  github-token:
+    description: >-
+      Token for the online audits (known-vulnerable actions, ref confusion,
+      impostor commits). They are left out when it cannot read every
+      repository a `uses:` or a pre-commit config's `repo:` names.
+    required: false
+    default: ${{ github.token }}
+  paths:
+    description: >-
+      Directories holding workflows and actions, or workflow and action
+      files, one per line, relative to the checkout. Defaults to the whole
+      checkout.
+    required: false
+    default: .
+
+runs:
+  using: composite
+  steps:
+    # The pinned release: version and the sha256 of its asset, bumped
+    # together (job.scan.yaml says how).
+    - name: Prepare
+      id: prepare
+      shell: bash
+      env:
+        ZIZMOR_VERSION: 1.32.0
+        ZIZMOR_SHA256: bb110cc765eca9cd7efb2e284a956be5974c60027b0970f16397d86208a9957b
+        # Through the environment rather than interpolated into the script,
+        # so the input cannot inject shell.
+        PATHS: ${{ inputs.paths }}
+        # Whose token the scan was given, for the heading, never the token
+        # itself: the job's own (the default), another one, or none.
+        TOKEN_GIVEN: ${{ inputs.github-token == '' && 'none' || inputs.github-token == github.token && 'default' || 'given' }}
+      run: '"$GITHUB_ACTION_PATH/prepare.sh"'
+
+    - name: Install scanner
+      shell: bash
+      env:
+        ZIZMOR_VERSION: ${{ steps.prepare.outputs.version }}
+        ZIZMOR_SHA256: ${{ steps.prepare.outputs.sha256 }}
+      run: '"$GITHUB_ACTION_PATH/install.sh"'
+
+    - name: Scan workflows
+      id: scan
+      shell: bash
+      env:
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: '"$GITHUB_ACTION_PATH/scan.sh"'
+
+    # Annotations, the result box with a link to the job summary, the log
+    # list and the summary table, from the SARIF written above, whether the
+    # scan passed or not. Run from the same checkout as this action.
+    - name: Report
+      if: always()
+      shell: bash
+      env:
+        TITLE: 📜 WORKFLOW SCANNER
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        REPORTS: ${{ steps.scan.outputs.reports }}
+        OUTCOME: ${{ steps.scan.outcome }}
+        STARTED_AT: ${{ steps.prepare.outputs.started-at }}
+        CHECK_RUN_ID: ${{ job.check_run_id }}
+      run: '"$GITHUB_ACTION_PATH/../../scripts/report.sh"'

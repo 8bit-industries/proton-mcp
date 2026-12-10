@@ -1,0 +1,70 @@
+# Copy of the 8bit-industries shared action test-python.
+# Do not edit it here: change the source and copy it again.
+name: Test Python
+description: >-
+  Run the unittest tests of the Python in the checkout, in a virtual
+  environment with the dependencies every tracked uv.lock locks, installed
+  with uv, and report every failing test at the line its traceback names.
+  Uses the runner's python3. Needs a checkout. Fails when a test fails, and
+  when the paths hold no test.
+
+inputs:
+  paths:
+    description: >-
+      Directories or files whose tests to run, one per line, relative to the
+      checkout: a test file (test_*.py or *_test.py) runs itself, a directory
+      every test under it. Defaults to the whole checkout.
+    required: false
+    default: .
+
+runs:
+  using: composite
+  steps:
+    # First, so the heading is the first thing in the log. It also finds the
+    # tests and the lockfiles, so a run with nothing to test stops here.
+    # The pinned uv release: version and the sha256 of its asset, bumped
+    # together (the root README's "Bumping a pinned binary" says how).
+    - name: Prepare
+      id: prepare
+      shell: bash
+      env:
+        UV_VERSION: 0.13.9
+        UV_SHA256: a7fbaff2b9a271d85c1bdb540941090fd1ce011797b4abeb48e4dcd39c2471d5
+        # Through the environment rather than interpolated into the script,
+        # so the input cannot inject shell.
+        PATHS: ${{ inputs.paths }}
+      run: '"$GITHUB_ACTION_PATH/prepare.sh"'
+
+    - name: Install dependencies
+      id: install
+      shell: bash
+      env:
+        FILES: ${{ steps.prepare.outputs.files }}
+        UV_VERSION: ${{ steps.prepare.outputs.uv-version }}
+        UV_SHA256: ${{ steps.prepare.outputs.uv-sha256 }}
+      run: '"$GITHUB_ACTION_PATH/install.sh"'
+
+    - name: Test Python
+      id: test
+      shell: bash
+      env:
+        PYTHON: ${{ steps.install.outputs.python }}
+        TOOL: ${{ steps.prepare.outputs.tool }}
+      run: '"$GITHUB_ACTION_PATH/test.sh"'
+
+    # Annotations, the result box with a link to the job summary, the log
+    # list and the summary table, from the SARIF written above, whether the
+    # tests passed or not. Run from the same checkout as this action.
+    - name: Report
+      if: always()
+      shell: bash
+      env:
+        TITLE: 🐍 PYTHON TESTER
+        KIND: test
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        REPORTS: ${{ steps.test.outputs.reports }}
+        OUTCOME: ${{ steps.test.outcome }}
+        STARTED_AT: ${{ steps.prepare.outputs.started-at }}
+        DEFAULT_LEVEL: error
+        CHECK_RUN_ID: ${{ job.check_run_id }}
+      run: '"$GITHUB_ACTION_PATH/../../scripts/report.sh"'

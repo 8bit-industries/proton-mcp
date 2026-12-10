@@ -1,0 +1,65 @@
+# Copy of the 8bit-industries shared action lint-python.
+# Do not edit it here: change the source and copy it again.
+name: Lint Python
+description: >-
+  Lint the Python code of the checkout with Ruff: errors, bugs, insecure
+  code, outdated syntax, import order, and code that is not formatted as
+  `ruff format` would write it. Python code is a tracked file ending in .py
+  or .pyi, or starting with a python shebang, that neither default.ignore
+  beside this action nor the repository's .github/configs/python-linter.ignore
+  matches. Fails when the paths hold none.
+
+inputs:
+  paths:
+    description: >-
+      Directories or files to lint, one per line, relative to the checkout.
+      Defaults to the whole checkout.
+    required: false
+    default: .
+
+runs:
+  using: composite
+  steps:
+    # The pinned release: version and the sha256 of its asset, bumped
+    # together (job.scan.yaml says how).
+    - name: Prepare
+      id: prepare
+      shell: bash
+      env:
+        RUFF_VERSION: 0.17.5
+        RUFF_SHA256: 7d261fc981a784668e19e9fa6ad437bfd95b67f2dc263fc1eab87d54d72fcc90
+        # Through the environment rather than interpolated into the script,
+        # so the input cannot inject shell.
+        PATHS: ${{ inputs.paths }}
+      run: '"$GITHUB_ACTION_PATH/prepare.sh"'
+
+    - name: Install linter
+      shell: bash
+      env:
+        RUFF_VERSION: ${{ steps.prepare.outputs.version }}
+        RUFF_SHA256: ${{ steps.prepare.outputs.sha256 }}
+      run: '"$GITHUB_ACTION_PATH/install.sh"'
+
+    - name: Lint Python
+      id: lint
+      shell: bash
+      env:
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        RUFF_VERSION: ${{ steps.prepare.outputs.version }}
+      run: '"$GITHUB_ACTION_PATH/lint.sh"'
+
+    # Annotations, the result box with a link to the job summary, the log
+    # list and the summary table, from the SARIF written above, whether the
+    # lint passed or not. Run from the same checkout as this action.
+    - name: Report
+      if: always()
+      shell: bash
+      env:
+        TITLE: 🐍 PYTHON LINTER
+        KIND: lint
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        REPORTS: ${{ steps.lint.outputs.reports }}
+        OUTCOME: ${{ steps.lint.outcome }}
+        STARTED_AT: ${{ steps.prepare.outputs.started-at }}
+        CHECK_RUN_ID: ${{ job.check_run_id }}
+      run: '"$GITHUB_ACTION_PATH/../../scripts/report.sh"'

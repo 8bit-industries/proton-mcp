@@ -1,0 +1,106 @@
+# proton-mcp: Proton Mail Bridge and the MCP server. Each backend has a
+# network of its own, shared with the MCP server only: the MCP server reaches
+# every backend, no backend reaches another. Only the MCP endpoint is
+# published, and only on the host's 127.0.0.1.
+#
+#   ingress      proxy          the published port
+#   server-net   proxy, server  internal: proxy → server, nothing else
+#   mail-net     server, mail   internal: server → mail (and mail → server's
+#                               port, which needs a token)
+#   mail-egress  mail           Bridge → Proton
+#
+# The server is on internal networks only: no way to the internet.
+#
+#   docker compose run --rm mail init    the first time: authenticate with Proton
+#   docker compose up -d                 then: run all three
+
+name: proton-mcp
+
+services:
+  # Publishes the server's port: a network with ports can't be internal.
+  proxy:
+    build: src/proxy
+    init: true
+    networks: [ingress, server-net]
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on: [server]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  # The MCP server: the Model Context Protocol over Streamable HTTP.
+  server:
+    build: src/mcp
+    # The owner of the secrets: compose mounts the files with their host owner
+    # and mode (0600). Set PROTON_MCP_UID and PROTON_MCP_GID when yours is
+    # not 1000 (`id -u`, `id -g`).
+    user: "${PROTON_MCP_UID:-1000}:${PROTON_MCP_GID:-1000}"
+    networks: [server-net, mail-net]
+    depends_on: [mail]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    volumes:
+      - mcp-state:/var/lib/proton-mcp
+      - ${PROTON_MCP_CONFIG:-${HOME}/.config/proton-mcp}/mail-auth-matrix.csv:/etc/proton-mcp/mail-auth-matrix.csv:ro
+      - ${PROTON_MCP_CONFIG:-${HOME}/.config/proton-mcp}/token-auth-matrix.csv:/etc/proton-mcp/token-auth-matrix.csv:ro
+    secrets: [proton_address, proton_bridge_password, auth_tokens]
+    restart: unless-stopped
+
+  # Proton Mail Bridge: IMAP and SMTP to your Proton account.
+  mail:
+    build: src/mail
+    # Proton releases Bridge for Linux on amd64 only.
+    platform: linux/amd64
+    stdin_open: true
+    tty: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
+    volumes:
+      - mail-vault:/home/proton-mail
+    networks: [mail-net, mail-egress]
+    environment:
+      # The relays take clients from this subnet only: the server's.
+      MAIL_NET_SUBNET: ${PROTON_MCP_MAIL_SUBNET:-10.143.25.0/28}
+    restart: unless-stopped
+
+# Files, mounted read-only at /run/secrets as a Kubernetes Secret would be;
+# never environment variables. They live with the matrices outside the
+# checkout, in ~/.config/proton-mcp (PROTON_MCP_CONFIG to change it).
+secrets:
+  proton_address:
+    file: ${PROTON_MCP_CONFIG:-${HOME}/.config/proton-mcp}/proton_address
+  proton_bridge_password:
+    file: ${PROTON_MCP_CONFIG:-${HOME}/.config/proton-mcp}/proton_bridge_password
+  auth_tokens:
+    file: ${PROTON_MCP_CONFIG:-${HOME}/.config/proton-mcp}/auth_tokens
+
+networks:
+  # Ports can only be published from a network that is not internal: the
+  # proxy's alone.
+  ingress:
+  # The proxy and the server, and nothing else.
+  server-net:
+    internal: true
+  # No way out: the MCP server and Bridge, and nothing else. Its subnet is
+  # fixed, so Bridge's relays can take clients from it alone; set
+  # PROTON_MCP_MAIL_SUBNET in .env should it clash with one of yours.
+  mail-net:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${PROTON_MCP_MAIL_SUBNET:-10.143.25.0/28}
+  # Bridge's way to Proton, its own: a shared one would join the backends.
+  mail-egress:
+
+volumes:
+  # The pinned SHA-256 of Bridge's certificate.
+  mcp-state:
+  # Bridge's vault, gpg key and password store: the authentication survives
+  # restarts.
+  mail-vault:

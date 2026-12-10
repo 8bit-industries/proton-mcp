@@ -1,0 +1,9 @@
+# gitleaks 8.30.1 default exclusions of `🛡️ scan / 🤫 secrets`: the paths no
+# repository's history is scanned for secrets in, one git glob per line,
+# relative to the repository. A repository's own
+# .github/configs/secret-scanner.ignore adds to it.
+# Docs: https://git-scm.com/docs/gitglossary#Documentation/gitglossary.txt-glob
+#
+# None: a secret is a secret wherever it was committed. gitleaks' own
+# allowlist of paths, such as lockfiles and images, is part of its rules, in
+# .github/configs/secret-scanner.toml.

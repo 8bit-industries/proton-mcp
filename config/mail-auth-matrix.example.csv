@@ -1,0 +1,3 @@
+sender \ recipient,    partner@example.org, *@example.com, *
+invoices@example.com,  read+send,           read+send,     read
+billing@example.com,   -,                   read+send,     -

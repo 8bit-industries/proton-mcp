@@ -1,0 +1,63 @@
+# Copy of the 8bit-industries shared action scan-dependencies.
+# Do not edit it here: change the source and copy it again.
+name: Scan dependencies
+description: >-
+  Look up every lockfile in the checkout that osv-scanner understands against
+  OSV.dev, but those that default.ignore beside this action and the
+  repository's .github/configs/dependency-scanner.ignore match. Fails when
+  the paths hold none: the scan was asked for, so its paths are wrong.
+  Switch it off (job.scan.yaml's `dependencies: false`) in a repository
+  without lockfiles.
+
+inputs:
+  paths:
+    description: >-
+      Directories to search for lockfiles, recursively, one per line,
+      relative to the checkout. Defaults to the whole checkout.
+    required: false
+    default: .
+
+runs:
+  using: composite
+  steps:
+    # The pinned release: version and the sha256 of its asset, bumped
+    # together (job.scan.yaml says how).
+    - name: Prepare
+      id: prepare
+      shell: bash
+      env:
+        OSV_SCANNER_VERSION: 2.7.1
+        OSV_SCANNER_SHA256: fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+        # Through the environment rather than interpolated into the script,
+        # so the input cannot inject shell.
+        PATHS: ${{ inputs.paths }}
+      run: '"$GITHUB_ACTION_PATH/prepare.sh"'
+
+    - name: Install scanner
+      shell: bash
+      env:
+        OSV_SCANNER_VERSION: ${{ steps.prepare.outputs.version }}
+        OSV_SCANNER_SHA256: ${{ steps.prepare.outputs.sha256 }}
+      run: '"$GITHUB_ACTION_PATH/install.sh"'
+
+    - name: Scan lockfiles
+      id: scan
+      shell: bash
+      env:
+        TOOL: ${{ steps.prepare.outputs.tool }}
+      run: '"$GITHUB_ACTION_PATH/scan.sh"'
+
+    # Annotations, the result box with a link to the job summary, the log
+    # list and the summary table, from the SARIF written above, whether the
+    # scan passed or not. Run from the same checkout as this action.
+    - name: Report
+      if: always()
+      shell: bash
+      env:
+        TITLE: 🕸️ DEPENDENCY SCANNER
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        REPORTS: ${{ steps.scan.outputs.reports }}
+        OUTCOME: ${{ steps.scan.outcome }}
+        STARTED_AT: ${{ steps.prepare.outputs.started-at }}
+        CHECK_RUN_ID: ${{ job.check_run_id }}
+      run: '"$GITHUB_ACTION_PATH/../../scripts/report.sh"'

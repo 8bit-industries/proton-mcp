@@ -1,0 +1,12 @@
+# The images the Pipeline's build job and the build-images hook build, each
+# saved as <name>.tar for the image scan. Tagged as compose names them.
+images:
+  - name: mail
+    context: src/mail
+    tag: proton-mcp-mail:ci
+  - name: mcp
+    context: src/mcp
+    tag: proton-mcp-server:ci
+  - name: proxy
+    context: src/proxy
+    tag: proton-mcp-proxy:ci

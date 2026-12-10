@@ -1,0 +1,44 @@
+# Copy of the 8bit-industries shared job template job.detect-changes.yaml.
+# Do not edit it here: change the source and copy it again.
+name: job.detect-changes
+
+on:
+  workflow_call:
+    inputs:
+      paths:
+        description: >-
+          Paths that belong to the Component, one glob per line, relative to
+          the repository root, e.g. src/bootstrap/**.
+        type: string
+        required: true
+    outputs:
+      detected:
+        description: "'true' when a path changed or the run is manual, otherwise 'false'."
+        value: ${{ jobs.detect-changes.outputs.detected }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Its id and name are the template's, and the action's. The calling job has
+  # the same id and is named for the Pipeline's Component with its emoji, so
+  # the check reads `<emoji> <component> / 🕵️ detect-changes`. The workflow's
+  # outputs above read from this job by its id: rename both together.
+  detect-changes:
+    name: 🕵️ detect-changes
+    runs-on: ubuntu-latest
+    outputs:
+      # From whichever of the two steps ran; a copy has only one.
+      detected: ${{ join(steps.*.outputs.detected, '') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A pull request needs its merge commit and the base's tip. A push
+          # needs the tip before it, however many commits back: all history.
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
+          persist-credentials: false
+
+      - id: shared
+        uses: ./.github/actions/detect-changes
+        with:
+          paths: ${{ inputs.paths }}

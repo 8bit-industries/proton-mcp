@@ -1,0 +1,7 @@
+# shellcheck 0.11.0 default exclusions of `🧹 lint / 🐚 shell`: the shell
+# scripts no repository lints, one git glob per line, relative to the
+# repository. A repository's own .github/configs/shell-linter.ignore adds to
+# it.
+# Docs: https://git-scm.com/docs/gitglossary#Documentation/gitglossary.txt-glob
+#
+# None: shellcheck lints every script it is given.

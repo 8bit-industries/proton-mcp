@@ -1,0 +1,87 @@
+# Copy of the 8bit-industries shared action scan-code.
+# Do not edit it here: change the source and copy it again.
+name: Scan code
+description: >-
+  Scan the source in the checkout with opengrep and the opengrep-rules packs:
+  by default only the packs for the languages tracked under `paths`, plus
+  `yaml` and `generic`, with the rules the repository's
+  .github/configs/code-scanner.yaml (or the org default) removes left out,
+  and those it excludes from some files not applied there. Leaves out what
+  default.ignore beside this action (opengrep's own list) and the
+  repository's .github/configs/code-scanner.ignore match. Fails on an error,
+  and every rule of the category security is one; warnings and notes are
+  shown and pass. Silence a false positive in place with
+  `# nosemgrep: <rule id>` and the reason on the line above.
+
+inputs:
+  paths:
+    description: >-
+      Files or directories to scan, one per line, relative to the checkout.
+      Defaults to the whole checkout.
+    required: false
+    default: .
+  languages:
+    description: >-
+      Rule packs to load, separated by spaces, commas or newlines: bash c
+      csharp dockerfile generic go html java javascript json kotlin php
+      python ruby rust scala swift terraform typescript yaml. Exactly these,
+      nothing added. Empty (the default) detects them from the files git
+      tracks under `paths`, by extension, and always adds `yaml` and
+      `generic`.
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    # The pinned release: version and the sha256 of its asset, bumped
+    # together (job.scan.yaml says how).
+    - name: Prepare
+      id: prepare
+      shell: bash
+      env:
+        OPENGREP_VERSION: 1.33.1
+        OPENGREP_SHA256: 46e8133cc490f9f50518061590ce2f6be5a08afaeda034471c0ceda4b3899808
+        # Through the environment rather than interpolated into the script,
+        # so the input cannot inject shell.
+        PATHS: ${{ inputs.paths }}
+        LANGUAGES: ${{ inputs.languages }}
+      run: '"$GITHUB_ACTION_PATH/prepare.sh"'
+
+    - name: Install scanner
+      shell: bash
+      env:
+        OPENGREP_VERSION: ${{ steps.prepare.outputs.version }}
+        OPENGREP_SHA256: ${{ steps.prepare.outputs.sha256 }}
+      run: '"$GITHUB_ACTION_PATH/install.sh"'
+
+    # The rules at a pinned commit, and the packs Prepare chose copied from
+    # them with the configuration applied: what the scan reads.
+    - name: Install rules
+      shell: bash
+      env:
+        RULES_COMMIT: f1d2b562b414783763fd02a6ed2736eaed622efa
+      run: '"$GITHUB_ACTION_PATH/rules.sh"'
+
+    - name: Scan code
+      id: scan
+      shell: bash
+      env:
+        TOOL: ${{ steps.prepare.outputs.tool }}
+      run: '"$GITHUB_ACTION_PATH/scan.sh"'
+
+    # Annotations, the result box with a link to the job summary, the log
+    # list and the summary table, from the SARIF written above, whether the
+    # scan passed or not. Run from the same checkout as this action.
+    - name: Report
+      if: always()
+      shell: bash
+      env:
+        TITLE: 🐛 CODE SCANNER
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        REPORTS: ${{ steps.scan.outputs.reports }}
+        OUTCOME: ${{ steps.scan.outcome }}
+        RESULT: ${{ steps.scan.outputs.result }}
+        STARTED_AT: ${{ steps.prepare.outputs.started-at }}
+        CHECK_RUN_ID: ${{ job.check_run_id }}
+      run: '"$GITHUB_ACTION_PATH/../../scripts/report.sh"'

@@ -1,0 +1,74 @@
+# Copy of the 8bit-industries shared action scan-secrets.
+# Do not edit it here: change the source and copy it again.
+name: Scan secrets
+description: >-
+  Scan the git history of the checkout for secrets, with gitleaks: every
+  commit that touches the paths, on every branch and tag fetched, and only
+  those paths of it. The calling job checks out with `fetch-depth: 0`; a
+  shallow clone scans only what it has.
+  Leaves out what default.ignore beside this action and the repository's
+  .github/configs/secret-scanner.ignore match, in the staged changes too.
+  Reads the repository's own .github/configs/secret-scanner.public.toml or
+  secret-scanner.toml, otherwise the org default: in a public repository the
+  public one, which also fails on the name of a private repository of
+  8bit-industries.
+  Fails when no commit touches the paths.
+
+inputs:
+  paths:
+    description: >-
+      Paths whose history to scan, one per line, relative to the checkout.
+      Defaults to the whole history.
+    required: false
+    default: .
+
+runs:
+  using: composite
+  steps:
+    # The pinned release: version and the sha256 of its asset, bumped
+    # together (job.scan.yaml says how).
+    - name: Prepare
+      id: prepare
+      shell: bash
+      env:
+        GITLEAKS_VERSION: 8.30.1
+        GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        # Through the environment rather than interpolated into the script,
+        # so the input cannot inject shell.
+        PATHS: ${{ inputs.paths }}
+        # public, private or internal, which picks the default config.
+        VISIBILITY: ${{ github.event.repository.visibility }}
+        # For `gh repo view` when the event carries no visibility.
+        GH_TOKEN: ${{ github.token }}
+      run: '"$GITHUB_ACTION_PATH/prepare.sh"'
+
+    - name: Install scanner
+      shell: bash
+      env:
+        GITLEAKS_VERSION: ${{ steps.prepare.outputs.version }}
+        GITLEAKS_SHA256: ${{ steps.prepare.outputs.sha256 }}
+      run: '"$GITHUB_ACTION_PATH/install.sh"'
+
+    - name: Scan history
+      id: scan
+      shell: bash
+      env:
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        VISIBILITY: ${{ steps.prepare.outputs.visibility }}
+      run: '"$GITHUB_ACTION_PATH/scan.sh"'
+
+    # Annotations, the result box with a link to the job summary, the log
+    # list and the summary table, from the SARIF written above, whether the
+    # scan passed or not. Run from the same checkout as this action.
+    - name: Report
+      if: always()
+      shell: bash
+      env:
+        TITLE: 🤫 SECRET SCANNER
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        REPORTS: ${{ steps.scan.outputs.reports }}
+        OUTCOME: ${{ steps.scan.outcome }}
+        STARTED_AT: ${{ steps.prepare.outputs.started-at }}
+        DEFAULT_LEVEL: error
+        CHECK_RUN_ID: ${{ job.check_run_id }}
+      run: '"$GITHUB_ACTION_PATH/../../scripts/report.sh"'

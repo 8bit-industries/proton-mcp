@@ -1,0 +1,8 @@
+# osv-scanner 2.7.1 default exclusions of `🛡️ scan / 🕸️ dependencies`: the
+# paths no repository looks for lockfiles in, one git glob per line, relative
+# to the repository. A repository's own
+# .github/configs/dependency-scanner.ignore adds to it.
+# Docs: https://git-scm.com/docs/gitglossary#Documentation/gitglossary.txt-glob
+#
+# None: osv-scanner leaves out only what .gitignore does, and git tracks none
+# of that.

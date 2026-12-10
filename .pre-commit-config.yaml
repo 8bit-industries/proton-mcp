@@ -1,8 +1,8 @@
-# The Pipeline's checks before every commit, but the secret scan, which the
+# The Pipeline's checks before every push, but the secret scan, which the
 # global git hook of the organisation's machines runs.
 repos:
   - repo: https://github.com/8bit-industries/actions
-    rev: 11ac21138d97454506c0654f08840f897e465387
+    rev: ba29e9c8d4de6c2151378c4e7a182720d7972d2e
     hooks:
       - id: scan-workflows
       - id: scan-dependencies

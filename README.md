@@ -18,6 +18,7 @@ follow.
   - [Versions](#️-versions)
 - [Development](#️-development)
 - [Roadmap](#-roadmap)
+- [License](#-license)
 
 ---
 
@@ -187,3 +188,12 @@ last two weeks: move it forward when you upgrade.
 - **Kubernetes:**
   a pod per container, its volume and Secrets, and a NetworkPolicy per
   backend.
+
+## 📜 License
+
+proton-mcp is free for noncommercial use under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md): personal use, hobby
+projects, research, and charitable, educational and public organisations.
+Any commercial use needs a commercial license from 8bit industries.
+
+Required Notice: Copyright 8bit industries

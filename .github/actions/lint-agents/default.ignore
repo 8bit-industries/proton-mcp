@@ -1,0 +1,6 @@
+# The default exclusions of `🧹 lint / 🤖 agents`: the files no repository
+# checks, one git glob per line, relative to the repository. A repository's
+# own .github/configs/agent-linter.ignore adds to it.
+# Docs: https://git-scm.com/docs/gitglossary#Documentation/gitglossary.txt-glob
+#
+# None: the lint reads only the root AGENTS.md and any CLAUDE.md.

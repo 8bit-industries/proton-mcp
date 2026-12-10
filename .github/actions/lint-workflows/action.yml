@@ -1,0 +1,74 @@
+# Copy of the 8bit-industries shared action lint-workflows.
+# Do not edit it here: change the source and copy it again.
+name: Lint workflows
+description: >-
+  Lint the GitHub Actions workflows of the checkout with actionlint: syntax,
+  expressions and their types, job and step references, runner labels, the
+  inputs passed to each local composite action, and the shell of each `run:`
+  through shellcheck. A composite action's own steps are not linted; they
+  only call scripts, which `🧹 lint / 🐚 shell` lints. Leaves out what
+  default.ignore beside this action and the repository's
+  .github/configs/workflow-linter.ignore match. Fails when the paths hold no
+  workflow.
+
+inputs:
+  paths:
+    description: >-
+      Directories holding workflows, or workflow files, one per line,
+      relative to the checkout. A directory contributes the tracked files
+      under its .github/workflows. Defaults to the whole checkout.
+    required: false
+    default: .
+
+runs:
+  using: composite
+  steps:
+    # The pinned releases: version and the sha256 of its asset, bumped
+    # together (job.scan.yaml says how). shellcheck is the release
+    # lint-shell pins, so both lints read shell alike: bump the two together.
+    - name: Prepare
+      id: prepare
+      shell: bash
+      env:
+        ACTIONLINT_VERSION: 1.7.12
+        ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        SHELLCHECK_VERSION: 0.11.0
+        SHELLCHECK_SHA256: b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6
+        # Through the environment rather than interpolated into the script,
+        # so the input cannot inject shell.
+        PATHS: ${{ inputs.paths }}
+      run: '"$GITHUB_ACTION_PATH/prepare.sh"'
+
+    - name: Install linter
+      shell: bash
+      env:
+        ACTIONLINT_VERSION: ${{ steps.prepare.outputs.version }}
+        ACTIONLINT_SHA256: ${{ steps.prepare.outputs.sha256 }}
+        SHELLCHECK_VERSION: ${{ steps.prepare.outputs.shellcheck-version }}
+        SHELLCHECK_SHA256: ${{ steps.prepare.outputs.shellcheck-sha256 }}
+      run: '"$GITHUB_ACTION_PATH/install.sh"'
+
+    - name: Lint workflows
+      id: lint
+      shell: bash
+      env:
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        ACTIONLINT_VERSION: ${{ steps.prepare.outputs.version }}
+        CONFIG: ${{ steps.prepare.outputs.config }}
+      run: '"$GITHUB_ACTION_PATH/lint.sh"'
+
+    # Annotations, the result box with a link to the job summary, the log
+    # list and the summary table, from the SARIF written above, whether the
+    # lint passed or not. Run from the same checkout as this action.
+    - name: Report
+      if: always()
+      shell: bash
+      env:
+        TITLE: 🧽 WORKFLOW LINTER
+        KIND: lint
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        REPORTS: ${{ steps.lint.outputs.reports }}
+        OUTCOME: ${{ steps.lint.outcome }}
+        STARTED_AT: ${{ steps.prepare.outputs.started-at }}
+        CHECK_RUN_ID: ${{ job.check_run_id }}
+      run: '"$GITHUB_ACTION_PATH/../../scripts/report.sh"'

@@ -1,0 +1,42 @@
+# markdownlint-cli2 0.24.1 default exclusions of `🧹 lint / 📝 markdown`: the markdown
+# no repository lints, one git glob per line, relative to the repository.
+# Docs: https://git-scm.com/docs/gitglossary#Documentation/gitglossary.txt-glob
+#
+# Kept beside the action rather than in .github/configs, so it travels with
+# the action into a Copy and a repository's own
+# .github/configs/markdown-linter.ignore can only add to it: what is not
+# written for readers in any repository. `*` stays inside a directory, `**`
+# crosses them, and `**/` in front matches at any depth, the root included.
+
+# Written for agents, not for readers: instructions, context and skills.
+**/AGENTS.md
+**/CLAUDE.md
+**/CONTEXT.md
+**/CONTEXT-MAP.md
+**/GLOSSARY-MAP.md
+**/GLOSSARY.md
+**/SKILL.md
+.github/copilot-instructions.md
+.claude/**
+docs/agents/**
+.github/configs/agent-linter*.md
+
+# Decision records keep the form they were written in.
+docs/adr/**
+
+# Read by GitHub, not by people: issue and pull request templates. A README
+# under .github, such as an action's, is for readers and is linted.
+.github/ISSUE_TEMPLATE/**
+.github/issue_template/**
+.github/ISSUE_TEMPLATE.md
+.github/issue_template.md
+.github/PULL_REQUEST_TEMPLATE/**
+.github/pull_request_template/**
+.github/PULL_REQUEST_TEMPLATE.md
+.github/pull_request_template.md
+
+# Generated or taken over from somewhere else.
+**/CHANGELOG.md
+**/LICENSE.md
+**/node_modules/**
+**/vendor/**

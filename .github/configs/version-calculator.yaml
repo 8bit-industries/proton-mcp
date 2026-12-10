@@ -1,0 +1,38 @@
+# Copy of the 8bit-industries default configuration version-calculator.yaml.
+# Do not edit it here: change the source and copy it again, or
+# replace this file with the repository's own.
+# GitVersion 7.0.1 configuration for `🏷️ version / 🔖 semver`.
+# Docs: https://gitversion.net/docs/reference/configuration
+#
+# The org default, used by any repository without its own
+# .github/configs/version-calculator.yaml. A repository's own file replaces
+# this one whole, so start it from a copy.
+#
+# SemVer from conventional commits: since the last tag, a breaking change
+# (`feat!:`, `BREAKING CHANGE:`) bumps the major, a `feat:` the minor, a
+# `fix:` or `perf:` the patch, and every other type nothing. A history with
+# no such commit yet is 0.0.0, which is never released. A squash merge's
+# subject is the commit read.
+calculation:
+  # Only `v1.2.0` is a release's tag: the version action checks for that one.
+  tag-prefix: "v"
+  commit-message-incrementing: Enabled
+  # The footer is on a line of its own in the body, hence (?m) for it alone:
+  # GitVersion matches the whole message, without multiline mode.
+  major-version-bump-message: '^[a-z]+(\([^)]*\))?!:|(?m:^BREAKING[ -]CHANGE:)'
+  minor-version-bump-message: '^feat(\([^)]*\))?:'
+  patch-version-bump-message: '^(fix|perf)(\([^)]*\))?:'
+  # Not with a footer: GitVersion takes no-bump over major, so a
+  # `refactor:` with `BREAKING CHANGE:` would bump nothing.
+  no-bump-message: '^(build|chore|ci|docs|refactor|revert|style|test)(\([^)]*\))?:(?![\s\S]*(?m:^BREAKING[ -]CHANGE:))'
+  branches:
+    # Only a commit's own type bumps the main branch: a merge alone does
+    # not. Every commit there gets a plain version, the next release.
+    main:
+      increment: None
+      mode: ContinuousDeployment
+    # A pull request's version is the one its merge would give, as a
+    # prerelease: 1.2.0-pr.12.3.
+    pull-request:
+      increment: None
+      label: pr.{Number}

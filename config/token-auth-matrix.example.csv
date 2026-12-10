@@ -1,0 +1,4 @@
+token \ sender, invoices@example.com,        billing@example.com
+accountant,     INBOX:rw+Drafts:rw+send,     INBOX:ro
+triage,         INBOX:rw+Trash:rw,           -
+reader,         *:ro,                        *:ro

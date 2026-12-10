@@ -1,0 +1,100 @@
+# Copy of the 8bit-industries shared action release-github.
+# Do not edit it here: change the source and copy it again.
+name: Release on GitHub
+description: >-
+  Publish every file in a directory as the assets of a new GitHub Release of
+  the calling repository, at the commit of the run, with GitHub's generated
+  changelog as its notes; given a workflow artifact of the run, download its
+  files into that directory first. The token must be allowed `contents:
+  write`. Fails when the artifact does not exist, when the directory holds no
+  file, and when the tag exists already or GitHub cannot say whether it
+  does.
+
+inputs:
+  artifact-name:
+    description: >-
+      Workflow artifact of this run whose files to download into `directory`
+      and release. Empty releases what `directory` holds already.
+    required: false
+  directory:
+    description: Directory whose files become the release assets, absolute or relative to the workspace.
+    required: true
+  tag:
+    description: Tag to create for the release. Must not exist yet.
+    required: true
+  title:
+    description: Release title. Defaults to the tag.
+    required: false
+    default: ""
+  prerelease:
+    description: Mark the release as a prerelease, "true" or "false".
+    required: false
+    default: "false"
+  token:
+    description: Token that creates the release and its tag.
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    # First, so the heading is the first thing in the log. Of the token it
+    # is told only whose it is, never the token.
+    - name: Prepare
+      id: prepare
+      shell: bash
+      env:
+        # Through the environment rather than interpolated into the scripts,
+        # so an input cannot inject shell.
+        ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        DIRECTORY: ${{ inputs.directory }}
+        TAG: ${{ inputs.tag }}
+        RELEASE_TITLE: ${{ inputs.title }}
+        PRERELEASE: ${{ inputs.prerelease }}
+        TOKEN_GIVEN: ${{ inputs.token == '' && 'none' || inputs.token == github.token && 'default' || 'given' }}
+      run: '"$GITHUB_ACTION_PATH/prepare.sh"'
+
+    - name: Download ${{ inputs.artifact-name }}
+      id: download
+      if: inputs.artifact-name != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.directory }}
+
+    - name: Release
+      id: release
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        GH_REPO: ${{ github.repository }}
+        DIRECTORY: ${{ inputs.directory }}
+        TAG: ${{ inputs.tag }}
+        RELEASE_TITLE: ${{ inputs.title }}
+        PRERELEASE: ${{ inputs.prerelease }}
+      run: '"$GITHUB_ACTION_PATH/release-github.sh"'
+
+    # The result box with links to the release and its tag, and the job
+    # summary with the release notes, whether the release was made or not.
+    # The outcome is the first step that failed, else the release's. Run
+    # from the same checkout as this action.
+    - name: Report
+      if: always()
+      shell: bash
+      env:
+        TITLE: 🐙 GITHUB RELEASER
+        KIND: release
+        TOOL: ${{ steps.prepare.outputs.tool }}
+        OUTCOME: >-
+          ${{ steps.prepare.outcome == 'failure' && 'failure'
+          || steps.download.outcome == 'failure' && 'failure'
+          || steps.release.outcome }}
+        STARTED_AT: ${{ steps.prepare.outputs.started-at }}
+        RESULT: ${{ steps.release.outputs.result }}
+        SUMMARY_FILE: ${{ steps.release.outputs.summary-file }}
+        LINKS: |
+          Release ${{ steps.release.outputs.url }}
+          Tag ${{ steps.release.outputs.url != '' && format('{0}/{1}/tree/{2}', github.server_url, github.repository, inputs.tag) || '' }}
+        CHECK_RUN_ID: ${{ job.check_run_id }}
+      run: '"$GITHUB_ACTION_PATH/../../scripts/report.sh"'

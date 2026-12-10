@@ -1,0 +1,17 @@
+# Ruff 0.17.5 default exclusions of `🧹 lint / 🐍 python`: the Python files no
+# repository lints, one git glob per line, relative to the repository. A
+# repository's own .github/configs/python-linter.ignore adds to it.
+# Docs: https://git-scm.com/docs/gitglossary#Documentation/gitglossary.txt-glob
+#
+# Ruff's own `exclude` list, where it names Python a repository could track
+# but never wrote: virtual environments and installed packages. Its other
+# entries (.git, build, dist, node_modules and the tool caches) hold no
+# tracked Python of the repository's own, or are its own code under a common
+# name, which is linted.
+
+# Virtual environments.
+**/.venv/**
+**/venv/**
+# Packages installed into the repository (PEP 582) and site-packages.
+**/__pypackages__/**
+**/site-packages/**

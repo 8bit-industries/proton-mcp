@@ -1,0 +1,49 @@
+# Copy of the 8bit-industries shared job template job.security-gate.yaml.
+# Do not edit it here: change the source and copy it again.
+name: job.security-gate
+
+on:
+  workflow_call:
+    inputs:
+      name:
+        description: >-
+          The Pipeline's Component, e.g. bootstrap: the name of the calling job
+          without its emoji, and so of the check
+          `<emoji> <component> / 🚧 security-gate`. The boxes read
+          `SECURITY GATE · <component>`.
+        type: string
+        required: true
+      needs:
+        description: >-
+          The calling job's needs context as JSON, always
+          `toJSON(needs)`: `detect-changes` and every check.
+        type: string
+        required: true
+      detected:
+        description: The `detected` output of the Pipeline's `detect-changes` job.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Its id and name are the template's, and the action's.
+  security-gate:
+    name: 🚧 security-gate
+    runs-on: ubuntu-latest
+    steps:
+      # Only for a local action: this repository's own run, and a copy.
+      # Elsewhere the action comes from @main and these paths hold little.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions
+            .github/scripts
+
+      - uses: ./.github/actions/security-gate
+        with:
+          name: ${{ inputs.name }}
+          needs: ${{ inputs.needs }}
+          detected: ${{ inputs.detected }}

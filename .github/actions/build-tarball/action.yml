@@ -1,0 +1,31 @@
+name: Build tarball
+description: >-
+  proton-mcp's own: the assets of a release, from the commit checked out,
+  uploaded as an artifact for release-github. proton-mcp.tar.gz holds the
+  tracked files under proton-mcp/, with VERSION and FILES; then its sha256,
+  and install.sh. The same commit gives the same bytes.
+
+inputs:
+  version:
+    description: The version, SemVer without `v`, as the version action gives it.
+    required: true
+  artifact:
+    description: The name of the artifact the assets are uploaded as.
+    default: release-assets
+
+runs:
+  using: composite
+  steps:
+    - name: Package
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        OUT_DIR: ${{ runner.temp }}/release-assets
+      run: '"$GITHUB_ACTION_PATH/package.sh"'
+
+    - name: Upload
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ runner.temp }}/release-assets
+        if-no-files-found: error

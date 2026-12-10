@@ -1,0 +1,8 @@
+# zizmor 1.32.0 default exclusions of `🛡️ scan / 📜 workflows`: the workflows
+# and actions no repository scans, one git glob per line, relative to the
+# repository. A repository's own .github/configs/workflow-scanner.ignore adds
+# to it.
+# Docs: https://git-scm.com/docs/gitglossary#Documentation/gitglossary.txt-glob
+#
+# None: zizmor leaves out only what .gitignore does, and git tracks none of
+# that.

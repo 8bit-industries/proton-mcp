@@ -1,0 +1,37 @@
+# Copy of the 8bit-industries shared action detect-changes.
+# Do not edit it here: change the source and copy it again.
+name: Detect changes
+description: >-
+  Did this pull request or push change any of the given paths? On a pull
+  request it compares the merge commit with the tip of the base branch; on a
+  push, with the branch's tip before the push, so a push of several commits
+  is seen whole. A manual run always counts as changed, and so does a commit
+  with nothing to compare against. The calling job checks out with
+  `fetch-depth: 2` on a pull request and `fetch-depth: 0` on a push.
+
+inputs:
+  paths:
+    description: >-
+      Globs of the paths that belong to the caller, one per line, relative
+      to the repository root, e.g. src/bootstrap/**.
+    required: true
+
+outputs:
+  detected:
+    description: "'true' when a path changed or the run is manual, otherwise 'false'."
+    value: ${{ steps.diff.outputs.detected }}
+
+runs:
+  using: composite
+  steps:
+    # The heading, the diff, the result box and the job summary.
+    - name: Detect changes
+      id: diff
+      shell: bash
+      env:
+        # Through the environment rather than interpolated into the script,
+        # so the input cannot inject shell.
+        PATHS: ${{ inputs.paths }}
+        EVENT: ${{ github.event_name }}
+        BEFORE: ${{ github.event.before }}
+      run: '"$GITHUB_ACTION_PATH/detect-changes.sh"'

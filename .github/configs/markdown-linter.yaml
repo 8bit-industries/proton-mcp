@@ -1,0 +1,93 @@
+# Copy of the 8bit-industries default configuration markdown-linter.yaml.
+# Do not edit it here: change the source and copy it again, or
+# replace this file with the repository's own.
+# markdownlint-cli2 0.24.1 rules for `🧹 lint / 📝 markdown`, in markdownlint's
+# format.
+# Docs: https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md
+#
+# The org default, used by this repository and any other without its own
+# .github/configs/markdown-linter.yaml: the 8bit markdown style. A
+# repository's own file replaces this one. The style's own rules (8BIT001 to
+# 8BIT006: emoji headings and blockquotes, the README's table of contents,
+# bold list titles, a line before every section) come with the lint, tagged
+# 8bit, and are on unless a file here switches them off: all of them with
+# `8bit: false`, one with `8BIT003: false` or its alias, `readme-contents:
+# false`. Their options, with the values they take when unset, are at the
+# end. A repository adds rules of its own as .cjs files in
+# .github/configs/markdown-linter/rules/, loaded next to the style's. What is
+# not linted at all is in default.ignore beside the lint-markdown action,
+# which a repository's own .github/configs/markdown-linter.ignore adds to.
+#
+# markdownlint reads the entries in order, and a later one wins: an entry
+# for one of the style's rules below `8bit: false`, even one that only sets
+# an option, switches that rule back on.
+
+# Every rule of markdownlint, with the exceptions below.
+default: true
+
+# ATX headings (#) only, so every heading can carry its emoji.
+MD003:
+  style: atx
+
+# Lists use dashes.
+MD004:
+  style: dash
+
+# Line length is not enforced.
+MD013: false
+
+# The same heading may repeat in different sections.
+MD024:
+  siblings_only: true
+
+# Consecutive one-line blockquotes, such as two warnings, stay separate.
+MD028: false
+
+# No HTML, except an image: a badge or button sized with height=, linked
+# from markdown, as [<img src="..." alt="..." height="60">](link); <br>, a
+# line break inside a table cell; and <sub>, smaller text for a fine-print
+# note.
+MD033:
+  allowed_elements: [img, br, sub]
+
+# Horizontal lines are written "---".
+MD035:
+  style: "---"
+
+# Tables may be written compact (|---|) or aligned.
+MD060: false
+
+# The 8bit style's rules, each with its options at the values it takes when
+# they are unset, commented out: they apply without an entry. Uncomment one
+# to change it. `guide` is the page a finding links to.
+
+# 8BIT001 heading-emoji: headings down to H<max_level> start with an emoji.
+# 8BIT001:
+#   max_level: 2
+#   guide: https://github.com/8bit-industries/brand/blob/main/src/docs/markdown-style.md#%EF%B8%8F-headings
+
+# 8BIT002 blockquote-emoji: blockquotes start with an emoji.
+# 8BIT002:
+#   guide: https://github.com/8bit-industries/brand/blob/main/src/docs/markdown-style.md#-blockquotes
+
+# 8BIT003 readme-contents: the root README.md has an introduction, then the
+# H2 `heading` with a generated table of contents.
+# 8BIT003:
+#   heading: 🧭 Contents
+#   guide: https://github.com/8bit-industries/brand/blob/main/src/docs/markdown-style.md#-table-of-contents
+
+# 8BIT004 list-title: list items open with a bold title.
+# 8BIT004:
+#   guide: https://github.com/8bit-industries/brand/blob/main/src/docs/markdown-style.md#-lists
+
+# 8BIT005 list-title-line: an item longer than one line of `max_line`
+# characters, indentation and marker included, puts its title on a line of
+# its own.
+# 8BIT005:
+#   max_line: 80
+#   guide: https://github.com/8bit-industries/brand/blob/main/src/docs/markdown-style.md#-lists
+
+# 8BIT006 section-divider: a line of "---" before every H3 and lower that
+# doesn't directly follow a heading, and before an H2 that follows subsections.
+# 8BIT006:
+#   guide: https://github.com/8bit-industries/brand/blob/main/src/docs/markdown-style.md#%EF%B8%8F-headings

@@ -1,0 +1,55 @@
+# Copy of the 8bit-industries default configuration code-scanner.yaml.
+# Do not edit it here: change the source and copy it again, or
+# replace this file with the repository's own.
+# The code scan's rules: opengrep 1.33.1 with the rule packs of
+# opengrep-rules, https://github.com/opengrep/opengrep-rules, rules
+# documented at https://semgrep.dev/docs/writing-rules/rule-syntax.
+#
+# opengrep reads no configuration file of its own, so this one is in a
+# format of 8bit's, which the Install rules step of scan-code applies to the
+# packs before the scan. A repository's own .github/configs/code-scanner.yaml
+# replaces this one whole: start from a copy, and keep what it still needs.
+#
+#   remove:   rules the scan does not load at all, each with its reason.
+#   exclude:  rules the scan does not apply to some files, each with its
+#             reason and the files as git globs: `*` stays inside a
+#             directory, `**` crosses directories.
+#
+# A rule is named by its id as a finding shows it, such as
+# javascript.lang.security.audit.unsafe-dynamic-method. A single finding is
+# accepted where it is, with `nosemgrep: <rule id>` on its line and the
+# reason on the line above.
+#
+# Every rule of the category security is an error, whatever its own
+# severity: the scan fails on it. No configuration changes that; a rule can
+# only be removed, by its id, with its reason. Every other finding is a
+# warning or a note, shown, and the scan passes.
+
+remove:
+  # Pinning an action is the workflow scan's audit, which knows the shared
+  # actions are called at @main on purpose. This rule does not, and fails on
+  # every one of them.
+  yaml.github-actions.security.third-party-action-not-pinned-to-commit-sha: >-
+    The workflow scan checks pinning, and allows the shared actions at @main.
+  # A version range in package.json is what the package manager writes. The
+  # versions installed are pinned in the lockfile, which the dependency scan
+  # checks for known vulnerabilities.
+  json.npm.security.package-dependencies-check: >-
+    The lockfile pins every version, and the dependency scan checks it.
+
+exclude:
+  # Stories and the Storybook set-up render sample data in a workbench that
+  # ships to nobody: their text is not the product's, and spreading a
+  # story's args onto the component is how a story is written.
+  typescript.react.portability.i18next.jsx-not-internationalized:
+    reason: Stories render sample data in a workbench that ships to nobody.
+    paths:
+      - "**/*.stories.tsx"
+      - "**/*.stories.ts"
+      - "**/.storybook/**"
+  typescript.react.best-practice.react-props-spreading:
+    reason: A story spreads its args onto the component, as Storybook means it to.
+    paths:
+      - "**/*.stories.tsx"
+      - "**/*.stories.ts"
+      - "**/.storybook/**"

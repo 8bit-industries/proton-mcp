@@ -1,0 +1,40 @@
+# Copy of the 8bit-industries shared action security-gate.
+# Do not edit it here: change the source and copy it again.
+name: Security gate
+description: >-
+  The job after a Pipeline's checks, before its deploys, and its one required
+  check. A failed or cancelled job always fails it. A skipped job is fine
+  when the Pipeline's paths did not change; when they did, every job the gate
+  needs must have succeeded, or it would pass with nothing checked. That
+  holds on a manual run too, which always counts as changed: a job that may
+  skip by choice, such as a deploy to one environment, comes after the gate.
+
+inputs:
+  name:
+    description: >-
+      The Pipeline's Component, the first half of its check
+      `<emoji> <component> / 🚧 security-gate` without the emoji, e.g.
+      bootstrap. The boxes read `SECURITY GATE · <component>`.
+    required: true
+  needs:
+    description: >-
+      The gate job's needs context as JSON (toJSON of needs). The gate needs
+      `detect-changes` and every check; deploys come after it and are left out.
+    required: true
+  detected:
+    description: The `detected` output of the Pipeline's `detect-changes` job.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Gate
+      shell: bash
+      env:
+        # Through the environment rather than interpolated into the script,
+        # so the inputs cannot inject shell.
+        NAME: ${{ inputs.name }}
+        NEEDS: ${{ inputs.needs }}
+        DETECTED: ${{ inputs.detected }}
+        EVENT: ${{ github.event_name }}
+      run: '"$GITHUB_ACTION_PATH/security-gate.sh"'

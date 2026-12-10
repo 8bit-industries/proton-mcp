@@ -1,0 +1,43 @@
+# opengrep 1.33.1 default exclusions of `🛡️ scan / 🐛 code`: the paths no
+# repository scans, one git glob per line, relative to the repository. A
+# repository's own .github/configs/code-scanner.ignore adds to it.
+# Docs: https://git-scm.com/docs/gitglossary#Documentation/gitglossary.txt-glob
+#
+# opengrep's own built-in list (default_semgrepignore_for_semgrep_scan in
+# src/targeting/Semgrepignore.ml of v1.33.1), which a .semgrepignore would
+# replace, so it is kept here, as git globs. It is written in gitignore's
+# syntax there, where a name such as `build/` matches a directory of that
+# name at any depth and `*.min.js` a file at any depth: here they are
+# `**/build/**` and `**/*.min.js`.
+
+# Version control folders. git's own .git is never tracked, so it needs no
+# line.
+**/.svn/**
+**/.hg/**
+**/_darcs/**
+**/CVS/**
+
+# Typically large and generated: build output, vendored code, minified
+# JavaScript, Python environments.
+**/build/**
+**/vendor/**
+**/dist/**
+**/*.min.js
+**/.env/**
+**/.tox/**
+
+# Package managers' downloads. PHP's composer uses vendor/ and C++'s conan
+# build/, both above; .venv is Go's and Python's.
+**/node_modules/**
+**/.npm/**
+**/.yarn/**
+**/.venv/**
+**/_opam/**
+**/_build/**
+**/_cargo/**
+
+# Tests.
+**/test/**
+**/tests/**
+**/testsuite/**
+**/*_test.go

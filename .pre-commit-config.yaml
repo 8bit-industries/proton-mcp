@@ -1,22 +1,10 @@
-# The Pipeline's checks before every push, but the secret scan, which the
-# global git hook of the organisation's machines runs.
+# The checks of this repository's Pipelines before every push: `checks`
+# reads them from .github/workflows/pipeline.*.yaml and runs them side by
+# side, so a check added to or dropped from a Pipeline needs no change here
+# (ADR 0008 of 8bit-industries/actions). The secret scan is not among them:
+# the global git hook runs it before every commit.
 repos:
   - repo: https://github.com/8bit-industries/actions
-    rev: ba29e9c8d4de6c2151378c4e7a182720d7972d2e
+    rev: d3dcb4e6755fae5aa40809faf4fa54f45d09dcee
     hooks:
-      - id: scan-workflows
-      - id: scan-dependencies
-      - id: scan-iac
-      - id: scan-code
-      - id: lint-workflows
-      - id: lint-shell
-      - id: lint-markdown
-      - id: lint-python
-      - id: lint-agents
-      - id: test-python
-      - id: test-shell
-      # Last, as the two take about two minutes: build-images saves each image
-      # of .github/configs/image-builder.yaml to .images, which scan-images
-      # scans, as the Pipeline's scan reads its build's artifact.
-      - id: build-images
-      - id: scan-images
+      - id: checks

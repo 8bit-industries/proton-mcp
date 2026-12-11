@@ -5,6 +5,6 @@
 # the global git hook runs it before every commit.
 repos:
   - repo: https://github.com/8bit-industries/actions
-    rev: d3dcb4e6755fae5aa40809faf4fa54f45d09dcee
+    rev: bd40d0c2b234b7ec85a68c97e76935979b744597
     hooks:
       - id: checks

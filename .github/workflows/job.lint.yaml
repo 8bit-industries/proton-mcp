@@ -1,64 +1,60 @@
-# Copy of the 8bit-industries shared job template job.lint.yaml.
-# Do not edit it here: change the source and copy it again.
+# Reusable workflow: lints of the repository, one job per subject.
+# Callable from any 8bit industries repository as
+#   uses: 8bit-industries/actions/.github/workflows/job.lint.yaml@main
+#
+# Like job.scan.yaml: each job checks out and calls one composite action,
+# lint-<subject> as `$/`, which runs the tool with the tool's own config file
+# from the caller's .github/configs/ when it has one. A job is named for what
+# it lints, never for the tool:
+#
+#   🧹 lint / 🧽 workflows   lint-workflows   actionlint
+#   🧹 lint / 🐚 shell       lint-shell       shellcheck
+#   🧹 lint / 📝 markdown    lint-markdown    markdownlint-cli2
+#   🧹 lint / 🐍 python      lint-python      ruff
+#   🧹 lint / 🤖 agents      lint-agents      match.awk
+#   🧹 lint / 🪝 hooks       lint-hooks       jq, over the pipelines and hooks
+#
+# Every subject is on unless switched off.
 name: job.lint
 
 on:
   workflow_call:
     inputs:
-      # Per subject: a boolean named after it that runs it, then what it
-      # covers, one path per line, relative to the checkout.
+      runner:
+        description: >-
+          The Runner group the jobs run on, or `github` for GitHub's hosted
+          ubuntu-latest. A public repository passes `github`: the Private
+          group refuses public repositories, and their jobs would wait forever.
+        type: string
+        default: Private
       workflows:
         description: Run `🧹 lint / 🧽 workflows`.
         type: boolean
         default: true
-      workflows-paths:
-        description: >-
-          Directories holding workflows, or workflow files, for
-          `🧹 lint / 🧽 workflows`. Defaults to the whole checkout.
-        type: string
-        default: .
-
       shell:
         description: Run `🧹 lint / 🐚 shell`.
         type: boolean
         default: true
-      shell-paths:
-        description: Directories or files for `🧹 lint / 🐚 shell`. Defaults to the whole checkout.
+      shell-exclude:
+        description: Files or directories `🧹 lint / 🐚 shell` leaves out, one glob per line.
         type: string
-        default: .
-      shell-severity:
-        description: >-
-          The lowest shellcheck level `🧹 lint / 🐚 shell` reports and fails on:
-          error, warning, info or style.
-        type: string
-        default: warning
-
+        default: ""
       markdown:
         description: Run `🧹 lint / 📝 markdown`.
         type: boolean
         default: true
-      markdown-paths:
-        description: Directories or files for `🧹 lint / 📝 markdown`. Defaults to the whole checkout.
-        type: string
-        default: .
-
       python:
         description: Run `🧹 lint / 🐍 python`, the lint and the format check.
         type: boolean
         default: true
-      python-paths:
-        description: Directories or files for `🧹 lint / 🐍 python`. Defaults to the whole checkout.
-        type: string
-        default: .
-
       agents:
-        description: Run `🧹 lint / 🤖 agents`.
+        description: Run `🧹 lint / 🤖 agents`, AGENTS.md against its template.
         type: boolean
         default: true
-      agents-paths:
-        description: Directories or files for `🧹 lint / 🤖 agents`. Defaults to the whole checkout.
-        type: string
-        default: .
+      hooks:
+        description: Run `🧹 lint / 🪝 hooks`, the pipelines' four jobs, and .pre-commit-config.yaml against them.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -67,60 +63,49 @@ jobs:
   workflows:
     name: 🧽 workflows
     if: inputs.workflows
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner == 'github' && 'ubuntu-latest' || fromJSON(format('{{"group":"{0}"}}', inputs.runner)) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/lint-workflows
-        with:
-          paths: ${{ inputs.workflows-paths }}
+      - uses: $/.github/actions/checkout
+      - uses: $/.github/actions/lint-workflows
 
   shell:
     name: 🐚 shell
     if: inputs.shell
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner == 'github' && 'ubuntu-latest' || fromJSON(format('{{"group":"{0}"}}', inputs.runner)) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: $/.github/actions/checkout
+      - uses: $/.github/actions/lint-shell
         with:
-          persist-credentials: false
-      - uses: ./.github/actions/lint-shell
-        with:
-          paths: ${{ inputs.shell-paths }}
-          severity: ${{ inputs.shell-severity }}
+          exclude: ${{ inputs.shell-exclude }}
 
   markdown:
     name: 📝 markdown
     if: inputs.markdown
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner == 'github' && 'ubuntu-latest' || fromJSON(format('{{"group":"{0}"}}', inputs.runner)) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/lint-markdown
-        with:
-          paths: ${{ inputs.markdown-paths }}
+      - uses: $/.github/actions/checkout
+      - uses: $/.github/actions/lint-markdown
 
   python:
     name: 🐍 python
     if: inputs.python
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner == 'github' && 'ubuntu-latest' || fromJSON(format('{{"group":"{0}"}}', inputs.runner)) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/lint-python
-        with:
-          paths: ${{ inputs.python-paths }}
+      - uses: $/.github/actions/checkout
+      - uses: $/.github/actions/lint-python
 
   agents:
     name: 🤖 agents
     if: inputs.agents
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner == 'github' && 'ubuntu-latest' || fromJSON(format('{{"group":"{0}"}}', inputs.runner)) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/lint-agents
-        with:
-          paths: ${{ inputs.agents-paths }}
+      - uses: $/.github/actions/checkout
+      - uses: $/.github/actions/lint-agents
+
+  hooks:
+    name: 🪝 hooks
+    if: inputs.hooks
+    runs-on: ${{ inputs.runner == 'github' && 'ubuntu-latest' || fromJSON(format('{{"group":"{0}"}}', inputs.runner)) }}
+    steps:
+      - uses: $/.github/actions/checkout
+      - uses: $/.github/actions/lint-hooks

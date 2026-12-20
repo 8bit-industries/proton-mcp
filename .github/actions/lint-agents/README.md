@@ -1,63 +1,65 @@
 # 🤖 lint-agents
 
-Keeps the instructions every repository gives AI coding agents the same.
+Keeps the instructions every repository gives its coding agents the same.
 It holds the `AGENTS.md` at the root of the repository to a template: the
 same headings in the same order, and the same text where every repository
-says the same. A `CLAUDE.md` fails the lint wherever it is, because agents
-read `AGENTS.md`, and one file keeps every agent on the same instructions.
+says the same. A `CLAUDE.md` fails the lint, as agents read `AGENTS.md`.
+Runs [`lint.sh`](lint.sh), which matches the file to the template with
+the POSIX awk script [`match.awk`](match.awk).
 
-> ℹ️ Reads the `AGENTS.md` at the root and every tracked `CLAUDE.md` of the
-> repository, unless explicit paths are given, less the paths its exclusions
-> leave out. An `AGENTS.md` deeper in the tree, such as one a framework
-> writes, is not checked.
+## 🚀 Usage
 
-> ⚠️ Fails when there is no `AGENTS.md` at the root.
+Through the lint reusable workflow, which runs it unless switched off:
 
 ```yaml
-- uses: 8bit-industries/actions/.github/actions/lint-agents@main
-  with:
-    # Optional. Directories or files to lint, one per line.
-    # Default: the whole repository.
-    paths: .
+jobs:
+  lint:
+    name: 🧹 lint
+    uses: 8bit-industries/actions/.github/workflows/job.lint.yaml@main
+    with:
+      agents: true
 ```
 
-- **Configuration:**
-  `.github/configs/agent-linter.md`
-  is the template, written as below. A repository's own file replaces the
-  default. The default is the same for a public and a private repository,
-  and names no other repository, so a repository that runs copies of these
-  actions gets it with them.
-- **Exclusions:**
-  `.github/configs/agent-linter.ignore`
-  holds the paths that are not linted at all, one
-  [git glob](https://git-scm.com/docs/gitglossary#Documentation/gitglossary.txt-glob)
-  per line, where `*` stays within a directory and `**` crosses directories.
-  It adds to the action's own list, which is empty.
+> ⚠️ Fails when there is no `AGENTS.md` at the root of the repository.
 
-> ℹ️ Which files are linted is never a parameter: the
-> [check before a commit](../../../README.md#-before-a-commit) runs the lint
-> with its defaults and reads the exclusions from the file too.
+> ⚠️ Fails on every `CLAUDE.md` tracked by git, wherever it is.
+
+> ⚠️ Fails when the template is missing or empty.
+
+> ℹ️ Only the `AGENTS.md` at the root is checked. One deeper in the tree,
+> such as one a framework writes, is not.
+
+## 🎛️ Inputs
+
+- **`agents`**: runs the lint; on by default.
+
+## ⚙️ Configuration
+
+- **Template**
+  `.github/configs/agent-linter.md`, from
+  [`template.agent-linter.md`](template.agent-linter.md). Without it, the
+  default beside the action is used. A repository's own file replaces the
+  default whole.
 
 ## 📐 The template
 
 The template is an `AGENTS.md` with placeholders. The lint cuts both files
-into sections, at every `#`, `##` and `###` heading outside a code block,
-and compares them section by section:
+into sections at every `#`, `##` and `###` heading outside a code block, and
+compares them section by section:
 
-- **Headings:**
-  the file has the template's headings, in the same order and at the same
-  level. A heading that ends in a space and `{{optional}}` may be left out.
-- **Text:**
-  each section has the template's text, where `{{name}}` stands for any
-  text, none included, and every run of spaces and line breaks counts as
-  one space. `{{repository}}` stands for the repository's name, taken from
-  its `origin` remote.
-- **Free sections:**
-  a section whose text is one placeholder alone takes any text, deeper
+- **Headings**
+  are the template's, in the same order and at the same level. A heading
+  that ends in a space and `{{optional}}` may be left out.
+- **Text**
+  is the template's, where `{{name}}` stands for any text, none included,
+  and every run of spaces and line breaks counts as one space.
+  `{{repository}}` stands for the repository's name.
+- **Free sections**
+  have one placeholder alone as their text. They take any text, deeper
   headings included.
 
-HTML comments on lines of their own are left out of the template, so it can
-explain itself:
+HTML comments on lines of their own and a front matter are left out of the
+template, so it can explain itself:
 
 ```markdown
 <!-- The template of our AGENTS.md. -->
@@ -74,7 +76,7 @@ Branch from `main` and open a pull request for every change.
 {{rules}}
 ```
 
-That template takes this `AGENTS.md`, in a repository named `widgets`:
+In a repository named `widgets`, that template takes this `AGENTS.md`:
 
 ```markdown
 # Agent instructions
@@ -86,20 +88,14 @@ That template takes this `AGENTS.md`, in a repository named `widgets`:
 Branch from `main` and open a pull request for every change.
 ```
 
-The default template is the one of the maintainers' own repositories. It
-names no other repository: a repository's own rules go in `AGENTS.md`, and
-what every repository shares stays out of it. Names of other repositories,
-in this file or any other, are the secret scan's to catch in a public
-repository.
-
 ## 📋 The rules
 
 | Rule | Checks |
 |---|---|
 | `AGENTS001` | The repository has an `AGENTS.md` at its root |
-| `AGENTS002` | The repository has no `CLAUDE.md` |
+| `AGENTS002` | The repository tracks no `CLAUDE.md` |
 | `AGENTS003` | The headings of `AGENTS.md` are the template's |
 | `AGENTS004` | Each section of `AGENTS.md` has the template's text |
 
-Each finding says where the file parts from the template: the heading it
-expected, or the text, from the word where they differ.
+Each finding is an error at its line: the heading the lint expected, or the
+text, from the word where the file parts from the template.

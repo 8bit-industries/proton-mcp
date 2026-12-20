@@ -1,0 +1,50 @@
+# markdownlint-cli2: a repository's own settings for `🧹 lint / 📝 markdown`.
+# Reference: https://github.com/DavidAnson/markdownlint-cli2#markdownlint-cli2yaml
+# Rules: https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md
+#
+# Copy this file to .github/configs/.markdownlint-cli2.yaml. The action puts
+# it where markdownlint-cli2 reads it, on top of the 8bit style,
+# .github/configs/markdownlint/8bit.markdownlint-cli2.yaml of
+# 8bit-industries/actions: each rule in `config` set
+# here wins, and the others keep the style's settings.
+
+# Files left out. This list replaces the style's own, so it starts as a
+# copy of it: add yours below.
+ignores:
+  # Written for agents: instructions, context and skills.
+  - "**/AGENTS.md"
+  - "**/CLAUDE.md"
+  - "**/CONTEXT.md"
+  - "**/CONTEXT-MAP.md"
+  - "**/GLOSSARY.md"
+  - "**/GLOSSARY-MAP.md"
+  - "**/SKILL.md"
+  - ".github/copilot-instructions.md"
+  - ".claude/**"
+  - "docs/agents/**"
+  - "**/template.agent-linter.md"
+  - ".github/configs/agent-linter.md"
+  # Decision records keep the form they were written in.
+  - "docs/adr/**"
+  # Read by GitHub, not by people.
+  - ".github/ISSUE_TEMPLATE/**"
+  - ".github/PULL_REQUEST_TEMPLATE/**"
+  - ".github/pull_request_template.md"
+  # Generated or taken over from elsewhere.
+  - "**/CHANGELOG.md"
+  - "**/LICENSE.md"
+  - "**/node_modules/**"
+  - "**/vendor/**"
+  # This repository's own.
+  # - docs/generated/**
+
+# Rules: replace {} with the entries that differ from the style.
+config: {}
+#  # The 8bit style's own rules, all six at once.
+#  8bit: false
+#  # One of them, with an option.
+#  8BIT005:
+#    max_line: 100
+#  # One of markdownlint's.
+#  MD013:
+#    line_length: 120

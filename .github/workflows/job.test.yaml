@@ -1,0 +1,87 @@
+# Reusable workflow: tests of the repository, one job per kind.
+# Callable from any 8bit industries repository as
+#   uses: 8bit-industries/actions/.github/workflows/job.test.yaml@main
+#
+# Like job.scan.yaml and job.lint.yaml: each job checks out and calls one
+# composite action, test-<kind> as `$/`. A job is named for what it tests,
+# never for the tool:
+#
+#   🧪 test / 🐚 shell    test-shell    bats
+#   🧪 test / 🐍 python   test-python   unittest
+#   🧪 test / 🟢 node     test-node     the workspace's own scripts
+#
+# Unlike the scans and lints, every kind is off unless switched on: a kind
+# that runs and finds no test fails, and not every repository has tests.
+name: job.test
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: >-
+          The Runner group the jobs run on, or `github` for GitHub's hosted
+          ubuntu-latest. A public repository passes `github`: the Private
+          group refuses public repositories, and their jobs would wait forever.
+        type: string
+        default: Private
+      shell:
+        description: Run `🧪 test / 🐚 shell`, every *.bats.
+        type: boolean
+        default: false
+      shell-exclude:
+        description: Test files or directories `🧪 test / 🐚 shell` leaves out, one glob per line.
+        type: string
+        default: ""
+      python:
+        description: Run `🧪 test / 🐍 python`, every test_*.py and *_test.py.
+        type: boolean
+        default: false
+      python-exclude:
+        description: Test files or directories `🧪 test / 🐍 python` leaves out, one glob per line.
+        type: string
+        default: ""
+      node:
+        description: Run `🧪 test / 🟢 node`, the typecheck, lint and test scripts of the pnpm workspace.
+        type: boolean
+        default: false
+      node-version:
+        description: The Node version `🧪 test / 🟢 node` runs with.
+        type: string
+        default: "26"
+
+permissions:
+  contents: read
+
+jobs:
+  shell:
+    name: 🐚 shell
+    if: inputs.shell
+    runs-on: ${{ inputs.runner == 'github' && 'ubuntu-latest' || fromJSON(format('{{"group":"{0}"}}', inputs.runner)) }}
+    timeout-minutes: 30 # a hanging test frees the runner
+    steps:
+      - uses: $/.github/actions/checkout
+      - uses: $/.github/actions/test-shell
+        with:
+          exclude: ${{ inputs.shell-exclude }}
+
+  python:
+    name: 🐍 python
+    if: inputs.python
+    runs-on: ${{ inputs.runner == 'github' && 'ubuntu-latest' || fromJSON(format('{{"group":"{0}"}}', inputs.runner)) }}
+    timeout-minutes: 30 # a hanging test frees the runner
+    steps:
+      - uses: $/.github/actions/checkout
+      - uses: $/.github/actions/test-python
+        with:
+          exclude: ${{ inputs.python-exclude }}
+
+  node:
+    name: 🟢 node
+    if: inputs.node
+    runs-on: ${{ inputs.runner == 'github' && 'ubuntu-latest' || fromJSON(format('{{"group":"{0}"}}', inputs.runner)) }}
+    timeout-minutes: 30 # a hanging test frees the runner
+    steps:
+      - uses: $/.github/actions/checkout
+      - uses: $/.github/actions/test-node
+        with:
+          node-version: ${{ inputs.node-version }}

@@ -1,0 +1,102 @@
+# zizmor 1.33.1 configuration: every setting at its default, commented out.
+# Reference: https://docs.zizmor.sh/configuration/
+# Audits: https://docs.zizmor.sh/audits/
+#
+# Each audit takes:
+#   disable: true                   switches the audit off
+#   ignore: [file.yml, file.yml:12] silences it in a file, or on a line (and column)
+#   remap: { severity: high }       changes the severity of its findings
+#   config: ...                     its own settings, for the three below
+
+rules:
+  # adhoc-packages:
+  #   disable: false
+  # anonymous-definition:
+  #   disable: false
+  # archived-uses:
+  #   disable: false
+  # artipacked:
+  #   disable: false
+  # bot-conditions:
+  #   disable: false
+  # cache-poisoning:
+  #   disable: false
+  # concurrency-limits:
+  #   disable: false
+  # dangerous-checkout:
+  #   disable: false
+  # dangerous-triggers:
+  #   disable: false
+  # dependabot-cooldown:
+  #   config:
+  #     days: 7
+  # dependabot-execution:
+  #   disable: false
+  # excessive-permissions:
+  #   disable: false
+  # forbidden-uses:
+  #   config:
+  #     # Default: off. Either an allow list or a deny list of uses: patterns.
+  #     allow: []
+  #     # deny: []
+  # github-app:
+  #   disable: false
+  # github-env:
+  #   disable: false
+  # hardcoded-container-credentials:
+  #   disable: false
+  # impostor-commit:
+  #   disable: false
+  # insecure-commands:
+  #   disable: false
+  # insecure-url-scheme:
+  #   disable: false
+  # known-vulnerable-actions:
+  #   disable: false
+  # misfeature:
+  #   disable: false
+  # obfuscation:
+  #   disable: false
+  # overprovisioned-secrets:
+  #   disable: false
+  # ref-confusion:
+  #   disable: false
+  # ref-version-mismatch:
+  #   disable: false
+  # secrets-inherit:
+  #   disable: false
+  # secrets-outside-env:
+  #   disable: false
+  # self-hosted-runner:
+  #   disable: false
+  # self-repository:
+  #   disable: false
+  # stale-action-refs:
+  #   disable: false
+  # superfluous-actions:
+  #   disable: false
+  # template-injection:
+  #   disable: false
+  # typosquat-uses:
+  #   disable: false
+  # undocumented-permissions:
+  #   disable: false
+  # unpinned-images:
+  #   disable: false
+  # unpinned-tools:
+  #   disable: false
+  # unpinned-uses:
+  #   config:
+  #     # Default (since zizmor 1.20.0): every action pinned to a commit.
+  #     policies:
+  #       "*": hash-pin
+  # unredacted-secrets:
+  #   disable: false
+  # unsound-condition:
+  #   disable: false
+  # unsound-contains:
+  #   disable: false
+  # unsound-ternary:
+  #   disable: false
+  # use-trusted-publishing:
+  #   disable: false

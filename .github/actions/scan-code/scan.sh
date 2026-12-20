@@ -1,131 +1,144 @@
 #!/usr/bin/env bash
-# scan-code: the 'Scan code' step of action.yml.
+# scan-code: the 'Scan code' step of action.yml, and its pre-commit hook.
+#
+# Scans the repository with the security rules of opengrep-rules for each
+# language it holds, plus the repository's own rules in
+# .github/configs/opengrep/. Fails on any finding. opengrep itself reads the
+# repository's .semgrepignore, or its built-in one when there is none.
 set -euo pipefail
+# bash 4.4 or newer: mapfile, and empty arrays under set -u. A Mac's own
+# /bin/bash is 3.2.
+if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] < 404)); then
+  echo "error: this needs bash 4.4 or newer, not $BASH_VERSION: on macOS, brew install bash" >&2
+  exit 1
+fi
 
 # ── parameters ──────────────────────────────────────────────────────────────
-# Everything this script reads from the environment: what action.yml
-# passes in through env:, and the runner's own variables.
-action_path=${GITHUB_ACTION_PATH:?}    # this action's directory
-runner_temp=${RUNNER_TEMP:?}           # the runner's scratch directory
-github_output=${GITHUB_OUTPUT:?}       # file the step's outputs are appended to
-tool=${TOOL:-opengrep}  # tool and version, for the line above its output; its name when unset
-
-# ── helpers ─────────────────────────────────────────────────────────────────
-# tool_start and tool_end, the lines around the tool's own output, and
-# cover, which names what the exclusions leave out.
-export LC_ALL=C.UTF-8 # ${#…} counts characters, not bytes
-# shellcheck source=../../scripts/box.sh
-. "$action_path/../../scripts/box.sh"
-# shellcheck source=../../scripts/exclusions.sh
-. "$action_path/../../scripts/exclusions.sh"
-
-# ── rule packs and paths ────────────────────────────────────────────────────
-# The packs and paths Prepare chose, as opengrep arguments; the packs
-# also go to the Report step, as the result it shows.
-loaded=$(paste -sd ' ' "$runner_temp/scan-code.packs")
-echo "result=rule packs: ${loaded}" >> "$github_output"
-prefix="$runner_temp/$(basename "$action_path")"
-mapfile -d '' -t paths < "$prefix.paths"
-# The rules as rules.sh left them for this run: the packs Prepare chose,
-# with the configuration applied.
-rules="$runner_temp/scan-code.rules"
-config=()
-while IFS= read -r pack; do
-  config+=(--config "$rules/$pack")
-done < "$runner_temp/scan-code.packs"
-
-# ── ignore file ─────────────────────────────────────────────────────────────
-# What the exclusions leave out, written where opengrep reads it: a
-# .semgrepignore at the root of the checkout, the only place it looks, with
-# no flag for another path. It replaces opengrep's built-in list, which
-# default.ignore beside this script holds instead.
-#
-# .semgrepignore is gitignore's syntax, where a glob also matches the
-# directories it names, and everything under them, and a name without a
-# slash matches at any depth; git's globs, as Prepare matched them, do
-# neither. So the file holds no glob of the exclusions: it holds the files
-# and directories they left out, each anchored to the root with a leading
-# slash, a directory only when it holds no file left in, and a character
-# gitignore would read as a wildcard or an escape (* ? [ ] \), or a trailing
-# space, written as `?`, the one escape opengrep 1.33.1 matches.
-# What git does not track is left out too: opengrep would read an untracked
-# file that a pipeline's checkout never has.
-cat "$prefix.excluded" "$prefix.untracked" > "$prefix.unread"
-{
-  echo "# scan-code: what default.ignore and .github/configs/code-scanner.ignore leave out."
-  while IFS= read -r -d '' entry; do
-    entry=$(printf '%s' "$entry" | sed 's/[][*?\\]/?/g')
-    trailing=""
-    while [[ $entry == *" " ]]; do
-      entry=${entry% }
-      trailing+="?"
-    done
-    printf '/%s%s\n' "${entry#./}" "$trailing"
-  done < <(cover "$prefix.unread" "$prefix.included" "${paths[@]}")
-} > "$prefix.semgrepignore"
-lines=$(grep -vc '^#' "$prefix.semgrepignore" || true)
-echo "Files left out: $(nul_count "$prefix.excluded"), lines of .semgrepignore: ${lines}"
-
-# The copy lives only while opengrep runs. On a machine, where the
-# pre-commit hook runs this in the working tree, nothing is left behind: a
-# repository's own .semgrepignore comes back as it was, and where there was
-# none, the copy goes, whether the scan passes, fails or is stopped.
-own=""
-if [ -e .semgrepignore ]; then
-  own="$prefix.semgrepignore.own"
-  cp -p .semgrepignore "$own"
+# Everything this script reads from the environment: the runner's own
+# variables, and the pins, which a test may change.
+rules_commit=${RULES_COMMIT:-f1d2b562b414783763fd02a6ed2736eaed622efa} # opengrep/opengrep-rules, pinned
+own_rules=.github/configs/opengrep                                     # the repository's own rules
+sarif=${SARIF:-}                                                       # where a copy of the findings goes as SARIF, for the Report step; none when empty
+# The runner's scratch directory, or a folder of its own on a machine.
+if [[ -n ${RUNNER_TEMP:-} ]]; then
+  temp=$RUNNER_TEMP
+else
+  temp=$(mktemp -d)
+  trap 'rm -rf "$temp"' EXIT
 fi
-put_back() {
-  if [ -n "$own" ]; then mv -f "$own" .semgrepignore; else rm -f .semgrepignore; fi
-}
-trap put_back EXIT
-cp "$prefix.semgrepignore" .semgrepignore
 
-# ── reports ─────────────────────────────────────────────────────────────────
-# Where the SARIF goes, set as the step's output before the scanner
-# runs, so the Report step finds it on a failure too.
-reports="$runner_temp/$(basename "$action_path").reports"
-mkdir -p "$reports"
-echo "reports=${reports}" >> "$github_output"
+if ! command -v opengrep > /dev/null; then
+  echo "::error::opengrep is not installed: https://github.com/opengrep/opengrep#installation"
+  exit 1
+fi
+
+# ── packs ───────────────────────────────────────────────────────────────────
+# The rule pack of each language the repository holds.
+
+# pack_of <extension>: the rule pack of a file extension; nothing for one
+# opengrep-rules has none for.
+pack_of() {
+  case $1 in
+    sh | bash) echo bash ;;
+    c | h) echo c ;;
+    cs | cshtml) echo csharp ;;
+    Dockerfile | dockerfile | Containerfile) echo dockerfile ;;
+    erb) echo ruby ;;
+    ex | exs) echo elixir ;;
+    go) echo go ;;
+    html | htm) echo html ;;
+    java | jsp) echo java ;;
+    js | jsx | mjs | cjs) echo javascript ;;
+    json) echo json ;;
+    kt | kts) echo kotlin ;;
+    php) echo php ;;
+    py) echo python ;;
+    rb) echo ruby ;;
+    rs) echo rust ;;
+    scala | sbt) echo scala ;;
+    sol) echo solidity ;;
+    swift) echo swift ;;
+    tf | tfvars | hcl) echo terraform ;;
+    # The javascript rules cover TypeScript too.
+    ts | tsx | mts | cts) echo typescript; echo javascript ;;
+    yml | yaml) echo yaml ;;
+  esac
+}
+
+# A file without an extension counts by its shebang, as lint-shell does.
+mapfile -t packs < <(
+  git ls-files | while IFS= read -r file; do
+    name=${file##*/}
+    case $name in
+      Dockerfile* | Containerfile*) pack_of Dockerfile ;;
+      *.*) pack_of "${name##*.}" ;;
+      *)
+        if [[ -f $file ]] && grep -qE '^#!.*[/ ](sh|bash|dash|ksh)([[:space:]]|$)' <<< "$(head -n 1 "$file")"; then
+          pack_of sh
+        fi
+        ;;
+    esac
+  done | sort -u
+)
+# generic: nginx, secrets and the other rules of no single language.
+packs+=(generic)
+
+# ── rules ───────────────────────────────────────────────────────────────────
+# opengrep-rules at the pinned commit, then only the security rules of each
+# pack, without their test files.
+rules="$temp/opengrep-rules"
+mkdir -p "$rules"
+curl -fsSL "https://codeload.github.com/opengrep/opengrep-rules/tar.gz/$rules_commit" \
+  | tar -xz -C "$rules" --strip-components=1
+
+selected="$temp/opengrep-security"
+mkdir -p "$selected"
+for pack in "${packs[@]}"; do
+  [[ -d "$rules/$pack" ]] || continue
+  # Each rule at its path under the pack, with a portable cp: macOS has no
+  # `cp --parents`. A copy that fails fails the scan.
+  (cd "$rules" && find "$pack" -path '*/security/*' \( -name '*.yaml' -o -name '*.yml' \) \
+    ! -name '*.test.yaml' ! -name '*.test.yml' -print) | while IFS= read -r rule; do
+    mkdir -p "$selected/${rule%/*}"
+    cp "$rules/$rule" "$selected/$rule"
+  done
+done
+
+# Left out: the workflow scan (zizmor's unpinned-uses) checks how actions are
+# pinned, with the repository's own policy. This rule can't take one, so it
+# flags the `$/` actions of the same commit and our own at @main.
+rm -f "$selected/yaml/github-actions/security/third-party-action-not-pinned-to-commit-sha".{yml,yaml}
 
 # ── scan ────────────────────────────────────────────────────────────────────
-# opengrep over the paths with the packs; its exit status is kept for
-# the end, so the rule ids are fixed first. Without --error: a finding alone
-# does not fail opengrep, an error of its own does (a rule it cannot read, a
-# path that is not there).
-#
-# --exclude .semgrepignore: the copy is this action's doing, and the
-# generic pack's changed-semgrepignore rule would fire on it.
-status=0
-tool_start "$tool"
-opengrep scan --exclude .semgrepignore "${config[@]}" \
-  --sarif-output "$reports/code.sarif" -- "${paths[@]}" || status=$?
-tool_end
+# With the selected rules and the repository's own, failing on any finding.
+args=(scan --error)
+if [[ -n $sarif ]]; then args+=("--sarif-output=$sarif"); fi
+# has_rules DIR: DIR holds at least one rule file.
+has_rules() { [[ -d $1 && -n $(find "$1" \( -name '*.yaml' -o -name '*.yml' \) -print -quit) ]]; }
 
-# ── rule ids ────────────────────────────────────────────────────────────────
-# Shortened to the rule's own name.
-#
-# opengrep names a rule after its file's path, the rules checkout
-# included: strip that, so a rule reads e.g.
-# bash.lang.correctness.unquoted-variable-expansion-in-command.
-if [ -f "$reports/code.sarif" ]; then
-  prefix="$(printf '%s' "$rules" | sed 's|^/||; s|/|.|g')."
-  jq --arg p "$prefix" '
-    (.runs[].results[]?.ruleId, .runs[].tool.driver.rules[]?.id) |= ltrimstr($p)
-  ' "$reports/code.sarif" > "$reports/code.sarif.tmp"
-  mv "$reports/code.sarif.tmp" "$reports/code.sarif"
+if has_rules "$selected"; then
+  args+=(--config "$selected")
+fi
+if has_rules "$own_rules"; then
+  args+=(--config "$own_rules")
+fi
+if ! has_rules "$selected" && ! has_rules "$own_rules"; then
+  echo "No rules apply: the repository holds none of the languages opengrep-rules covers."
+  exit 0
 fi
 
-# ── errors ──────────────────────────────────────────────────────────────────
-# The scan fails on an error, every rule of the category security being one,
-# and passes on warnings and notes, which the Report step shows all the
-# same. A finding's level is its own, or its rule's, as the Report step
-# reads it; a finding silenced in place with `# nosemgrep`, which opengrep
-# writes with its suppressions, is not one, as the Report step shows none.
-if [ "$status" -eq 0 ] && [ -f "$reports/code.sarif" ]; then
-  errors=$(jq '[.runs[] | (.tool.driver.rules // [] | map({(.id): (.defaultConfiguration.level // null)}) | add // {}) as $levels
-    | .results[]? | select((.suppressions // []) | length == 0)
-    | select((.level // $levels[.ruleId] // "warning") == "error")] | length' "$reports/code.sarif")
-  if [ "$errors" -gt 0 ]; then status=1; fi
+echo "Rule packs: ${packs[*]:-none}"
+status=0
+opengrep "${args[@]}" . || status=$?
+
+# ── rule ids ────────────────────────────────────────────────────────────────
+# opengrep names a rule by its file's path, so the SARIF's ids start with
+# the folder the rules were read from (the runner's temp directory, or
+# .github/configs/opengrep): cut to the rule's own, such as
+# python.lang.security.audit.subprocess-shell-true.
+if [[ -n $sarif && -s $sarif ]]; then
+  short='sub("^.*?(opengrep-security|configs\\.opengrep)\\."; "")'
+  jq "(.runs[].results[]?.ruleId |= (. // \"\" | $short)) | (.runs[].tool.driver.rules[]?.id |= $short)" \
+    "$sarif" > "$sarif.tmp" && mv "$sarif.tmp" "$sarif"
 fi
 exit "$status"

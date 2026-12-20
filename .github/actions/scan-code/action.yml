@@ -1,87 +1,41 @@
-# Copy of the 8bit-industries shared action scan-code.
-# Do not edit it here: change the source and copy it again.
 name: Scan code
 description: >-
-  Scan the source in the checkout with opengrep and the opengrep-rules packs:
-  by default only the packs for the languages tracked under `paths`, plus
-  `yaml` and `generic`, with the rules the repository's
-  .github/configs/code-scanner.yaml (or the org default) removes left out,
-  and those it excludes from some files not applied there. Leaves out what
-  default.ignore beside this action (opengrep's own list) and the
-  repository's .github/configs/code-scanner.ignore match. Fails on an error,
-  and every rule of the category security is one; warnings and notes are
-  shown and pass. Silence a false positive in place with
-  `# nosemgrep: <rule id>` and the reason on the line above.
-
-inputs:
-  paths:
-    description: >-
-      Files or directories to scan, one per line, relative to the checkout.
-      Defaults to the whole checkout.
-    required: false
-    default: .
-  languages:
-    description: >-
-      Rule packs to load, separated by spaces, commas or newlines: bash c
-      csharp dockerfile generic go html java javascript json kotlin php
-      python ruby rust scala swift terraform typescript yaml. Exactly these,
-      nothing added. Empty (the default) detects them from the files git
-      tracks under `paths`, by extension, and always adds `yaml` and
-      `generic`.
-    required: false
-    default: ""
+  Scans the code for security issues with opengrep and the security rules of
+  opengrep-rules, for the languages the repository holds.
 
 runs:
   using: composite
   steps:
-    # The pinned release: version and the sha256 of its asset, bumped
-    # together (job.scan.yaml says how).
-    - name: Prepare
-      id: prepare
-      shell: bash
-      env:
-        OPENGREP_VERSION: 1.33.1
-        OPENGREP_SHA256: 46e8133cc490f9f50518061590ce2f6be5a08afaeda034471c0ceda4b3899808
-        # Through the environment rather than interpolated into the script,
-        # so the input cannot inject shell.
-        PATHS: ${{ inputs.paths }}
-        LANGUAGES: ${{ inputs.languages }}
-      run: '"$GITHUB_ACTION_PATH/prepare.sh"'
+    # opengrep's install script checks the binary's signature with cosign.
+    - name: Install cosign
+      id: install-cosign
+      uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
-    - name: Install scanner
+    # The pinned release: the install script's commit and the version, bumped together.
+    - name: Install opengrep
+      id: install-opengrep
       shell: bash
       env:
-        OPENGREP_VERSION: ${{ steps.prepare.outputs.version }}
-        OPENGREP_SHA256: ${{ steps.prepare.outputs.sha256 }}
+        OPENGREP_COMMIT: 9978e7fc9109cad51f34b7ee1aa6e856e5e9f348
+        OPENGREP_VERSION: v2.2.0
       run: '"$GITHUB_ACTION_PATH/install.sh"'
 
-    # The rules at a pinned commit, and the packs Prepare chose copied from
-    # them with the configuration applied: what the scan reads.
-    - name: Install rules
-      shell: bash
-      env:
-        RULES_COMMIT: f1d2b562b414783763fd02a6ed2736eaed622efa
-      run: '"$GITHUB_ACTION_PATH/rules.sh"'
-
     - name: Scan code
-      id: scan
+      id: scan-code
       shell: bash
       env:
-        TOOL: ${{ steps.prepare.outputs.tool }}
+        SARIF: ${{ runner.temp }}/scan-code.sarif
       run: '"$GITHUB_ACTION_PATH/scan.sh"'
 
-    # Annotations, the result box with a link to the job summary, the log
-    # list and the summary table, from the SARIF written above, whether the
-    # scan passed or not. Run from the same checkout as this action.
+    # The verdict and the findings, as annotations and the job summary,
+    # whether the check passed or not. Run from the same checkout as this action.
     - name: Report
       if: always()
       shell: bash
       env:
-        TITLE: 🐛 CODE SCANNER
-        TOOL: ${{ steps.prepare.outputs.tool }}
-        REPORTS: ${{ steps.scan.outputs.reports }}
-        OUTCOME: ${{ steps.scan.outcome }}
-        RESULT: ${{ steps.scan.outputs.result }}
-        STARTED_AT: ${{ steps.prepare.outputs.started-at }}
-        CHECK_RUN_ID: ${{ job.check_run_id }}
+        TITLE: 🐛 code
+        # failure when a step before failed, cancelled when one was
+        # cancelled; Report itself is not yet in steps.
+        OUTCOME: ${{ contains(steps.*.outcome, 'failure') && 'failure' || contains(steps.*.outcome, 'cancelled') && 'cancelled' || 'success' }}
+        SARIF: ${{ runner.temp }}/scan-code.sarif
       run: '"$GITHUB_ACTION_PATH/../../scripts/report.sh"'

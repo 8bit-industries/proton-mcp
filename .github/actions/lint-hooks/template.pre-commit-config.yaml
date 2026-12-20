@@ -1,0 +1,111 @@
+# pre-commit configuration: the checks a machine runs before a push, the
+# ones the repository's pipelines run, with the same tools, versions and
+# config files. https://pre-commit.com
+#
+# Copy this file to .pre-commit-config.yaml at the repository's root. Then:
+# - remove the hooks of the checks its pipelines switch off, so that
+#   `🧹 lint / 🪝 hooks` passes: it holds this file to the pipelines;
+# - keep the test hooks only for the tests its pipelines switch on;
+# - remove a `--config` (and its value) where the repository has no such
+#   file: the tool then takes its defaults, as in the pipeline;
+# - give lint-shell and test-shell each glob of the pipeline's
+#   `shell-exclude` as args, and osv-scanner each of `dependencies-exclude`
+#   as `--x-exclude=g:<glob>`;
+# - pin 8bit-industries/actions to a commit of main:
+#   pre-commit autoupdate --freeze --repo https://github.com/8bit-industries/actions
+#
+# Install it once per clone with `pre-commit install`: every check then
+# runs before every push, the secret scan over the commits it sends. The
+# image scan runs in the pipeline only: it needs the images its build job
+# makes.
+#
+# Each hook's alias is its check's action and its name the check, so the
+# two read the same. Every hook before a push checks the whole repository,
+# as the pipeline does: `always_run: true` and `pass_filenames: false`.
+# `🧹 lint / 🪝 hooks` fails when a hook checks only the changed files, runs
+# another version than its action pins or another config file than the
+# pipeline, or when 8bit-industries/actions is pinned behind main.
+
+# `pre-commit install` sets up the push hook alone, and every hook runs
+# before a push only: none before a commit.
+default_install_hook_types: [pre-push]
+default_stages: [pre-push]
+
+repos:
+  # The tools' own hooks, at the versions the actions pin.
+  - repo: local
+    hooks:
+      # 🛡️ scan / 🏗️ iac: remove without infrastructure as code.
+      - id: trivy
+        alias: scan-iac
+        name: 🛡️ scan / 🏗️ iac
+        language: docker_image
+        entry: aquasec/trivy:0.77.0 config --exit-code 1 --skip-check-update
+        args: [--config, .github/configs/trivy.yaml, --ignorefile, .github/configs/.trivyignore, .]
+        pass_filenames: false
+        always_run: true
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      # 🛡️ scan / 📜 workflows: offline, as in every repository but actions.
+      - id: zizmor
+        alias: scan-workflows
+        name: 🛡️ scan / 📜 workflows
+        args: [--no-progress, --no-online-audits, --config, .github/configs/zizmor.yml, .]
+        pass_filenames: false
+        always_run: true
+
+  - repo: https://github.com/google/osv-scanner
+    rev: v2.8.0
+    hooks:
+      # 🛡️ scan / 🕸️ dependencies: remove without a lockfile.
+      - id: osv-scanner-docker
+        alias: scan-dependencies
+        name: 🛡️ scan / 🕸️ dependencies
+        args: [scan, source, --recursive, --config=.github/configs/osv-scanner.toml, .]
+        pass_filenames: false
+        always_run: true
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint-docker
+        alias: lint-workflows
+        name: 🧹 lint / 🧽 workflows
+        args: [-config-file, .github/configs/actionlint.yaml]
+        pass_filenames: false
+        always_run: true
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      # 🧹 lint / 🐍 python, the lint and the format check: remove both
+      # without Python.
+      - id: ruff-check
+        alias: lint-python
+        name: 🧹 lint / 🐍 python
+        args: [--config, .github/configs/ruff.toml]
+        pass_filenames: false
+        always_run: true
+      - id: ruff-format
+        alias: lint-python
+        name: 🧹 lint / 🐍 python (format)
+        args: [--check, --config, .github/configs/ruff.toml]
+        pass_filenames: false
+        always_run: true
+
+  # The checks of these actions that no tool's own hook runs over the whole
+  # repository.
+  - repo: https://github.com/8bit-industries/actions
+    rev: <a commit of main>
+    hooks:
+      - id: scan-secrets   # the commits a push sends; needs Docker
+      - id: scan-code      # needs opengrep on the PATH
+      - id: lint-markdown  # needs Node.js with npx
+      - id: lint-shell     # remove without shell scripts; needs Docker
+      - id: lint-agents
+      - id: lint-hooks
+      - id: test-shell     # keep only with `shell: true` in the test job; needs bats
+      - id: test-python    # keep only with `python: true`; needs uv
+      - id: test-node      # keep only with `node: true`; needs pnpm

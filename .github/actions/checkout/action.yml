@@ -1,0 +1,16 @@
+name: Checkout
+description: Checks out the repository with actions/checkout, pinned at a commit, without keeping its token.
+
+inputs:
+  fetch-depth:
+    description: Number of commits to fetch; 0 fetches the whole history.
+    default: "1"
+
+runs:
+  using: composite
+  steps:
+    - name: Check out
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: ${{ inputs.fetch-depth }}
+        persist-credentials: false

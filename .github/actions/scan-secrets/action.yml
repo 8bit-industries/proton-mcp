@@ -1,74 +1,59 @@
-# Copy of the 8bit-industries shared action scan-secrets.
-# Do not edit it here: change the source and copy it again.
 name: Scan secrets
-description: >-
-  Scan the git history of the checkout for secrets, with gitleaks: every
-  commit that touches the paths, on every branch and tag fetched, and only
-  those paths of it. The calling job checks out with `fetch-depth: 0`; a
-  shallow clone scans only what it has.
-  Leaves out what default.ignore beside this action and the repository's
-  .github/configs/secret-scanner.ignore match, in the staged changes too.
-  Reads the repository's own .github/configs/secret-scanner.public.toml or
-  secret-scanner.toml, otherwise the org default: in a public repository the
-  public one, which also fails on the name of a private repository of
-  8bit-industries.
-  Fails when no commit touches the paths.
+description: Scans the git history for passwords, keys and tokens with gitleaks.
 
 inputs:
-  paths:
-    description: >-
-      Paths whose history to scan, one per line, relative to the checkout.
-      Defaults to the whole history.
-    required: false
-    default: .
+  github-token:
+    description: Token gitleaks reads the pull request's commits with.
+    default: ${{ github.token }}
+  license:
+    description: gitleaks-action license key, required for repositories of an organization.
+    default: ""
 
 runs:
   using: composite
   steps:
-    # The pinned release: version and the sha256 of its asset, bumped
-    # together (job.scan.yaml says how).
-    - name: Prepare
-      id: prepare
-      shell: bash
+    - name: Scan for secrets
+      id: scan-for-secrets
+      uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
       env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        # gitleaks-action downloads to a fixed $TMPDIR/gitleaks.tmp and never
+        # deletes it; on a runner that keeps /tmp, the next download fails.
+        TMPDIR: ${{ runner.temp }}
+        GITLEAKS_LICENSE: ${{ inputs.license }}
+        GITLEAKS_ENABLE_COMMENTS: "false"
+        # One summary, the Report step's, from the results.sarif gitleaks writes.
+        GITLEAKS_ENABLE_SUMMARY: "false"
+        # No artifact: the Report step reads results.sarif, and the upload
+        # refuses a checkout outside $HOME, as on a self-hosted runner.
+        GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+        # The action installs 8.24.3 by default, older than the [[allowlists]] tables.
         GITLEAKS_VERSION: 8.30.1
-        GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-        # Through the environment rather than interpolated into the script,
-        # so the input cannot inject shell.
-        PATHS: ${{ inputs.paths }}
-        # public, private or internal, which picks the default config.
-        VISIBILITY: ${{ github.event.repository.visibility }}
-        # For `gh repo view` when the event carries no visibility.
-        GH_TOKEN: ${{ github.token }}
-      run: '"$GITHUB_ACTION_PATH/prepare.sh"'
+        # Empty when the repository has no config: gitleaks then uses its default rules.
+        GITLEAKS_CONFIG: ${{ hashFiles('.github/configs/.gitleaks.toml') != '' && '.github/configs/.gitleaks.toml' || '' }}
 
-    - name: Install scanner
+    # gitleaks-action reads only the first 30 commits of a pull request: a
+    # longer one has all of them scanned again by the hook's own script.
+    - name: Scan every commit of a long pull request
+      id: scan-long-pull-request
+      if: github.event_name == 'pull_request' && github.event.pull_request.commits > 30
       shell: bash
       env:
-        GITLEAKS_VERSION: ${{ steps.prepare.outputs.version }}
-        GITLEAKS_SHA256: ${{ steps.prepare.outputs.sha256 }}
-      run: '"$GITHUB_ACTION_PATH/install.sh"'
+        PRE_COMMIT_FROM_REF: ${{ github.event.pull_request.base.sha }}
+        PRE_COMMIT_TO_REF: ${{ github.event.pull_request.head.sha }}
+      run: '"$GITHUB_ACTION_PATH/hook.sh"'
 
-    - name: Scan history
-      id: scan
-      shell: bash
-      env:
-        TOOL: ${{ steps.prepare.outputs.tool }}
-        VISIBILITY: ${{ steps.prepare.outputs.visibility }}
-      run: '"$GITHUB_ACTION_PATH/scan.sh"'
-
-    # Annotations, the result box with a link to the job summary, the log
-    # list and the summary table, from the SARIF written above, whether the
-    # scan passed or not. Run from the same checkout as this action.
+    # The verdict and the findings, as annotations and the job summary,
+    # whether the check passed or not. Run from the same checkout as this action.
     - name: Report
       if: always()
       shell: bash
       env:
-        TITLE: 🤫 SECRET SCANNER
-        TOOL: ${{ steps.prepare.outputs.tool }}
-        REPORTS: ${{ steps.scan.outputs.reports }}
-        OUTCOME: ${{ steps.scan.outcome }}
-        STARTED_AT: ${{ steps.prepare.outputs.started-at }}
+        TITLE: 🤫 secrets
+        # failure when a step before failed, cancelled when one was
+        # cancelled; Report itself is not yet in steps.
+        OUTCOME: ${{ contains(steps.*.outcome, 'failure') && 'failure' || contains(steps.*.outcome, 'cancelled') && 'cancelled' || 'success' }}
+        SARIF: results.sarif
+        # gitleaks sets no level, and every secret fails the scan.
         DEFAULT_LEVEL: error
-        CHECK_RUN_ID: ${{ job.check_run_id }}
       run: '"$GITHUB_ACTION_PATH/../../scripts/report.sh"'

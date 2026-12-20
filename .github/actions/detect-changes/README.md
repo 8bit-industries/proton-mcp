@@ -1,29 +1,37 @@
 # 🕵️ detect-changes
 
-Establishes precisely what a pull request or push changed, so that a
-pipeline spends minutes only on work that is needed. On a pull request it
-compares the branch with its base branch; on a push, with the branch as it
-was before the push, regardless of the number of commits pushed. It then
-answers one question: did any file under the given paths change? A manual
-run always counts as changed, and so does a run with nothing to compare
-with: a push whose previous tip is not in the clone, as after a force push,
-or a first commit, which has no parent. The first push of a new branch is
-compared with the commit before its last one.
+Tells a pipeline whether its paths changed, so the other jobs run only when
+they did and a skipped job uses no runner. A pull request compares its merge
+commit with the base branch's tip, a push with the branch's tip before the
+push.
 
-> ⚠️ Requires a checkout with `fetch-depth: 2` on a pull request and
-> `fetch-depth: 0` on a push.
-> [job.detect-changes.yaml](../../workflows/README.md#️-jobdetect-changesyaml) provides both.
+## 🚀 Usage
+
+The first job of every pipeline:
 
 ```yaml
-- uses: 8bit-industries/actions/.github/actions/detect-changes@main
-  id: changes
-  with:
-    # Required. Globs of the files that belong to the pipeline, one per line,
-    # relative to the repository root.
-    paths: |
-      src/**
-      .github/workflows/pipeline.domain.yaml
-# Output: steps.changes.outputs.detected, 'true' or 'false'.
+jobs:
+  detect-changes:
+    name: 🧰 your-component
+    uses: 8bit-industries/actions/.github/workflows/job.detect-changes.yaml@main
+    with:
+      paths: |
+        src/**
+        .github/workflows/pipeline.your-component.yaml
+
+  scan:
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.detected == 'true'
 ```
 
-No configuration file.
+> ℹ️ Any other event, such as a manual or scheduled run or a new branch,
+> counts as changed, and so does a commit with nothing to compare with.
+
+## 🎛️ Inputs
+
+- **`paths`**:
+  the pipeline's paths, one git glob per line, relative to the root;
+  `"**"` for the whole repository.
+
+The output **`detected`** is `'true'` when a path changed, otherwise
+`'false'`.

@@ -1,0 +1,89 @@
+# markdownlint-cli2 base configuration of `🧹 lint / 📝 markdown`: the 8bit
+# markdown style.
+# Reference: https://github.com/DavidAnson/markdownlint-cli2#markdownlint-cli2yaml
+# Style: https://github.com/8bit-industries/brand/blob/main/src/docs/markdown-style.md
+#
+# The action passes this file as --config, the base every repository starts
+# from. A repository's own .markdownlint-cli2.yaml at its root is read on top
+# of it and wins: it switches a rule off, changes an option or adds ignores.
+
+# The style's own rules, 8BIT001 to 8BIT006, in rules/ beside this file.
+# Relative paths are read from this file's folder.
+customRules:
+  - ./rules/emoji.cjs
+  - ./rules/readme-contents.cjs
+  - ./rules/list-title.cjs
+  - ./rules/section-divider.cjs
+
+# What git ignores is not linted.
+gitignore: true
+
+# Markdown that is not written for readers.
+ignores:
+  # Written for agents: instructions, context and skills.
+  - "**/AGENTS.md"
+  - "**/CLAUDE.md"
+  - "**/CONTEXT.md"
+  - "**/CONTEXT-MAP.md"
+  - "**/GLOSSARY.md"
+  - "**/GLOSSARY-MAP.md"
+  - "**/SKILL.md"
+  - ".github/copilot-instructions.md"
+  - ".claude/**"
+  - "docs/agents/**"
+  - "**/template.agent-linter.md"
+  - ".github/configs/agent-linter.md"
+  # Decision records keep the form they were written in.
+  - "docs/adr/**"
+  # Read by GitHub, not by people.
+  - ".github/ISSUE_TEMPLATE/**"
+  - ".github/PULL_REQUEST_TEMPLATE/**"
+  - ".github/pull_request_template.md"
+  # Generated or taken over from elsewhere.
+  - "**/CHANGELOG.md"
+  - "**/LICENSE.md"
+  - "**/node_modules/**"
+  - "**/vendor/**"
+
+config:
+  # Every rule of markdownlint, with the exceptions below.
+  default: true
+
+  # ATX headings (#) only, so every heading can carry its emoji.
+  MD003:
+    style: atx
+
+  # Lists use dashes.
+  MD004:
+    style: dash
+
+  # Line length is not enforced.
+  MD013: false
+
+  # The same heading may repeat in different sections.
+  MD024:
+    siblings_only: true
+
+  # Two warnings are two blockquotes, one after the other.
+  MD028: false
+
+  # No HTML but an image (a button sized with height=), <br> in a table cell
+  # and <sub> for fine print.
+  MD033:
+    allowed_elements: [img, br, sub]
+
+  # Horizontal lines are written "---".
+  MD035:
+    style: "---"
+
+  # Tables may be written compact (|---|) or aligned.
+  MD060: false
+
+  # The style's rules take these options; each applies without an entry.
+  # 8BIT001 heading-emoji:       max_level (2), guide
+  # 8BIT002 blockquote-emoji:    guide
+  # 8BIT003 readme-contents:     heading ("🧭 Contents"), guide
+  # 8BIT004 list-title:          guide
+  # 8BIT005 list-title-line:     max_line (80), guide
+  # 8BIT006 section-divider:     guide
+  # All six are tagged 8bit: `8bit: false` switches them off together.

@@ -1,91 +1,66 @@
 #!/usr/bin/env bash
-# test-python: the 'Test Python' step of action.yml.
+# test-python: the 'Test Python' step of action.yml, and its pre-commit hook.
 #
-# Runs unittest over the test files Prepare found, from the root of the
-# checkout, with the python install.sh made and an empty stdin, and turns
-# every failing test into a SARIF result at the line its traceback names in
-# the checkout, for the Report step.
+# Installs what every tracked uv.lock pins into one environment, then runs
+# every tracked test_*.py and *_test.py with unittest, but those the exclude
+# globs leave out. Fails when a test fails, and when there is none to run.
 set -euo pipefail
+# bash 4.4 or newer: mapfile, and empty arrays under set -u. A Mac's own
+# /bin/bash is 3.2.
+if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] < 404)); then
+  echo "error: this needs bash 4.4 or newer, not $BASH_VERSION: on macOS, brew install bash" >&2
+  exit 1
+fi
 
 # ── parameters ──────────────────────────────────────────────────────────────
 # Everything this script reads from the environment: what action.yml
 # passes in through env:, and the runner's own variables.
-action_path=${GITHUB_ACTION_PATH:?}  # this action's directory
-runner_temp=${RUNNER_TEMP:?}         # the runner's scratch directory
-github_output=${GITHUB_OUTPUT:?}     # file the step's outputs are appended to
-python=${PYTHON:-python3}            # install.sh's `python`; the runner's when nothing was installed
-tool=${TOOL:-unittest}               # tool and version, for the line above its output; its name when unset
-workspace=${GITHUB_WORKSPACE:-$PWD}  # the checkout, which the SARIF's paths are relative to
+exclude=${EXCLUDE:-} # input `exclude`: git pathspec globs to leave out, one per line
+# The hook's args are globs to leave out too.
+if [[ $# -gt 0 ]]; then exclude+=$'\n'$(printf '%s\n' "$@"); fi
+# The environment the tests run in: under RUNNER_TEMP, or in a folder of
+# its own on a machine.
+if [[ -n ${RUNNER_TEMP:-} ]]; then
+  venv=$RUNNER_TEMP/test-python.venv
+else
+  temp=$(mktemp -d)
+  trap 'rm -rf "$temp"' EXIT
+  venv=$temp/test-python.venv
+fi
 
-# ── helpers ─────────────────────────────────────────────────────────────────
-# tool_start and tool_end, the lines around the tool's own output.
-export LC_ALL=C.UTF-8 # ${#…} counts characters, not bytes
-# shellcheck source=../../scripts/box.sh
-. "$action_path/../../scripts/box.sh"
+# ── tests ───────────────────────────────────────────────────────────────────
+# Every tracked test_*.py and *_test.py, less what the globs leave out, and
+# less those under a dot-directory, whose module name unittest can't make.
+excludes=()
+while IFS= read -r glob; do
+  if [[ -n $glob ]]; then excludes+=(":(exclude,glob)$glob"); fi
+done <<< "$exclude"
 
-# ── tests and reports ───────────────────────────────────────────────────────
-# The tests Prepare wrote, and where the SARIF goes, set as the step's
-# output before unittest runs, so the Report step finds it on a failure too.
-mapfile -d '' -t tests < "$runner_temp/$(basename "$action_path").files"
-reports="$runner_temp/$(basename "$action_path").reports"
-mkdir -p "$reports"
-echo "reports=${reports}" >> "$github_output"
-echo "Test files: ${#tests[@]}"
-# None, which Prepare lets through only when told to: nothing to test.
-if [ "${#tests[@]}" -eq 0 ]; then exit 0; fi
+tests=()
+while IFS= read -r -d '' file; do
+  tests+=("$file")
+done < <(git ls-files -z -- ':(glob)**/test_*.py' ':(glob)**/*_test.py' ':(exclude,glob)**/.*/**' \
+  ${excludes[@]+"${excludes[@]}"})
+if [[ ${#tests[@]} -eq 0 ]]; then
+  echo "::error::no test_*.py or *_test.py test to run"
+  exit 1
+fi
 
-# ── test ────────────────────────────────────────────────────────────────────
-# unittest takes each test file by its path. Its report, shown and kept for
-# the SARIF. An empty stdin: a test that reads input none sends fails at
-# once, instead of waiting on a terminal. Without what this step was handed
-# for itself (the machine's switches, its own GITHUB_OUTPUT): the code under
-# test sees none of it, on a runner or on a machine.
-status=0
-tool_start "$tool"
-env -u INSTALL_DIR -u STAGED -u EMPTY_OK -u FIX -u TOOL -u PYTHON -u GITHUB_OUTPUT \
-  "$python" -m unittest -v "${tests[@]}" < /dev/null 2>&1 \
-  | tee "$reports/tests.log" || status=$?
-tool_end
+# ── dependencies ────────────────────────────────────────────────────────────
+# What every uv.lock pins, in one environment of the runner's python3: uv
+# downloads no other Python. Without a lockfile, the standard library only.
+export UV_PYTHON_DOWNLOADS=never
+python=python3
+mapfile -d '' -t lockfiles < <(git ls-files -z -- ':(glob)**/uv.lock')
+if [[ ${#lockfiles[@]} -gt 0 ]]; then
+  uv venv --quiet --python python3 "$venv"
+  for lockfile in "${lockfiles[@]}"; do
+    UV_PROJECT_ENVIRONMENT=$venv uv sync --frozen --inexact --no-install-project \
+      --python "$venv/bin/python" --project "$(dirname "$lockfile")"
+  done
+  python="$venv/bin/python"
+fi
 
-# ── SARIF ───────────────────────────────────────────────────────────────────
-# One result per `FAIL: <test> (<id>)` or `ERROR: <test> (<id>)` block, an
-# error, its rule the failing test, its message the test and the exception:
-# the first line after the traceback's last frame, since an assertion's diff
-# and a chained exception's text follow it. At the last `File "<path>",
-# line <n>` of the traceback that is in the checkout; with none, no location.
-awk -v workspace="$workspace/" '
-  function flush() {
-    if (name != "") printf "%s\t%s\t%s\n", name ": " last, file, line
-    name = ""
-  }
-  /^(FAIL|ERROR): / { flush(); name = $0; sub(/^(FAIL|ERROR): /, "", name); file = ""; line = 0; last = "failed"; frame = 0; next }
-  /^=+$/ { flush(); next }
-  /^-+$/ { next }
-  /^Ran [0-9]+ tests? in / { flush(); next }
-  name != "" && match($0, /^  File "[^"]+", line [0-9]+/) {
-    frame = 1
-    where = substr($0, 9, RLENGTH - 8)
-    path = where; sub(/", line [0-9]+$/, "", path)
-    if (index(path, workspace) == 1) path = substr(path, length(workspace) + 1)
-    if (substr(path, 1, 1) != "/") { file = path; line = where; sub(/^.*, line /, "", line) }
-    next
-  }
-  name != "" && frame && NF > 0 && $0 !~ /^ / && $0 !~ /^Traceback/ { last = $0; frame = 0 }
-  END { flush() }
-' "$reports/tests.log" | jq -R -s '{
-  version: "2.1.0",
-  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
-  runs: [{
-    tool: { driver: { name: "unittest", informationUri: "https://docs.python.org/3/library/unittest.html", rules: [] } },
-    results: [split("\n")[] | select(length > 0) | split("\t") | {
-      ruleId: "failing-test",
-      level: "error",
-      message: { text: .[0] },
-      locations: (if .[1] == "" then [] else [{ physicalLocation: {
-        artifactLocation: { uri: .[1] },
-        region: { startLine: (.[2] | tonumber) }
-      } }] end)
-    }]
-  }]
-}' > "$reports/tests.sarif"
-exit "$status"
+# ── run ─────────────────────────────────────────────────────────────────────
+echo "Running ${#tests[@]} test files."
+"$python" -m unittest -v "${tests[@]}"

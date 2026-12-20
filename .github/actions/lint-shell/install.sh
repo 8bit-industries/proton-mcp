@@ -1,39 +1,47 @@
 #!/usr/bin/env bash
-# lint-shell: the 'Install linter' step of action.yml.
+# lint-shell: the 'Install shellcheck' step of action.yml.
 #
-# The release binary, checked against the pinned sha256 before it is
-# installed.
+# The release binary of shellcheck, in the runner's tool cache, refused
+# unless its sha256 matches. A runner that keeps its tool cache, as a Runner
+# of ours does, installs each version once.
 set -euo pipefail
 
 # ── parameters ──────────────────────────────────────────────────────────────
 # Everything this script reads from the environment: what action.yml
 # passes in through env:, and the runner's own variables.
-action_path=${GITHUB_ACTION_PATH:?}        # this action's directory
-runner_temp=${RUNNER_TEMP:?}               # the runner's scratch directory
-shellcheck_version=${SHELLCHECK_VERSION:?} # pinned shellcheck release
-shellcheck_sha256=${SHELLCHECK_SHA256:?}   # sha256 of its release asset
-# Where the binary is installed. Unset on a runner; .github/scripts/run-action.sh
-# passes a directory that needs no root.
-install_dir=${INSTALL_DIR:-/usr/local/bin}
+version=${SHELLCHECK_VERSION:?}   # the release, such as v0.12.0
+sha256=${SHELLCHECK_SHA256:?}     # the sha256 of its linux.x86_64 asset
+tool_cache=${RUNNER_TOOL_CACHE:?} # the runner's tool cache, kept by a persistent runner
+temp=${RUNNER_TEMP:?}             # the runner's scratch directory
+path_file=${GITHUB_PATH:?}        # the runner's PATH file
 
 # ── installed ───────────────────────────────────────────────────────────────
-# Nothing to do when the pinned release is already where it would go: on a
-# machine, from an earlier run. A runner starts without it.
-if [ -x "$install_dir/shellcheck" ] && "$install_dir/shellcheck" --version 2> /dev/null | grep -qx "version: ${shellcheck_version}"; then
-  echo "shellcheck ${shellcheck_version} is installed in ${install_dir}"
-  exit 0
+# One job at a time: jobs on one machine share its tool cache.
+dir="$tool_cache/shellcheck/$version"
+mkdir -p "$tool_cache/shellcheck"
+exec 9> "$tool_cache/shellcheck/.lock"
+flock 9
+if [[ -x $dir/shellcheck ]]; then
+  echo "shellcheck $version: installed already."
+else
+  # ── download ──────────────────────────────────────────────────────────────
+  # The release's archive, checked before anything is unpacked.
+  archive="$temp/shellcheck.tar.xz"
+  curl -fsSL "https://github.com/koalaman/shellcheck/releases/download/$version/shellcheck-$version.linux.x86_64.tar.xz" -o "$archive"
+  echo "$sha256  $archive" | sha256sum --check --strict
+
+  # ── install ───────────────────────────────────────────────────────────────
+  # Unpacked beside the final folder, then moved in place, so a failed
+  # install is never taken for a finished one.
+  mkdir -p "$tool_cache/shellcheck"
+  rm -rf "$dir.partial"
+  mkdir "$dir.partial"
+  tar -xJf "$archive" -C "$dir.partial" --strip-components=1
+  rm -rf "$dir"
+  mv "$dir.partial" "$dir"
+  echo "shellcheck $version: installed."
 fi
 
-# ── install ─────────────────────────────────────────────────────────────────
-# Download the release asset, check it against the pinned sha256 and
-# install the binary from it, folded into one log group. In the archive the
-# binary is at shellcheck-v<version>/shellcheck.
-echo "::group::Install shellcheck"
-download="$runner_temp/$(basename "$action_path").download"
-"$action_path/../../scripts/download.sh" \
-  "https://github.com/koalaman/shellcheck/releases/download/v${shellcheck_version}/shellcheck-v${shellcheck_version}.linux.x86_64.tar.gz" \
-  "$shellcheck_sha256" "$download"
-mkdir -p "$install_dir"
-tar -xzf "$download" -C "$install_dir" --strip-components=1 "shellcheck-v${shellcheck_version}/shellcheck"
-shellcheck --version
-echo "::endgroup::"
+# ── path ────────────────────────────────────────────────────────────────────
+# Its folder on the PATH of the later steps.
+echo "$dir" >> "$path_file"

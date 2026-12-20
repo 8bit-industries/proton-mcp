@@ -1,48 +1,46 @@
 # 🐚 lint-shell
 
-Keeps shell scripts correct and portable. It reports unquoted variables,
-ignored failures, word splitting and syntax that fails on another shell. It
-identifies every script itself, by file extension or by a sh, bash, dash,
-ksh or bats first line, so none is overlooked. Tests written for
-[Bats](https://github.com/bats-core/bats-core) (`.bats`) are linted with the
-scripts they test.
+Catches bugs in shell scripts: unquoted variables, wrong tests, unreachable
+code. Runs [shellcheck](https://www.shellcheck.net) 0.12.0 on every tracked
+`*.sh`, `*.bash` and `*.bats` file and every file with a shell shebang, from its
+release checked against a pinned sha256, as it publishes no action.
 
-> ℹ️ Lints the whole repository unless explicit paths are given, less the
-> paths its exclusions leave out.
-
-> ⚠️ Fails when it finds no shell script to lint.
+## 🚀 Usage
 
 ```yaml
-- uses: 8bit-industries/actions/.github/actions/lint-shell@main
-  with:
-    # Optional. Directories or files to lint, one per line.
-    # Default: the whole repository.
-    paths: .
-    # Optional. Lowest level reported and failed on: error, warning, info or
-    # style. Default: warning.
-    severity: warning
+jobs:
+  lint:
+    name: 🧹 lint
+    uses: 8bit-industries/actions/.github/workflows/job.lint.yaml@main
+    with:
+      shell-exclude: |
+        vendor/**
 ```
 
-- **Configuration:**
-  `.github/configs/shell-linter.rc`
-  ([shellcheck](https://github.com/koalaman/shellcheck/wiki/Directive#shellcheckrc-file))
-  holds the rules. A repository's own file replaces the default.
-- **Exclusions:**
-  `.github/configs/shell-linter.ignore`
-  holds the paths that are not linted at all, one
-  [git glob](https://git-scm.com/docs/gitglossary#Documentation/gitglossary.txt-glob)
-  per line, where `*` stays within a directory and `**` crosses directories.
-  It adds to the action's own list, which is empty.
+## 🎛️ Inputs
 
-To exempt a single line, place `# shellcheck disable=SC<code>` above it,
-with the reason.
+- **`shell`**: runs the lint; on by default.
+- **`shell-exclude`**
+  (`exclude` on the action): files or directories left out, one git
+  pathspec glob per line.
 
-When the exclusions leave a file out, the heading says so, with the number
-of tracked files left out and each pattern that matched one:
+## ⚙️ Configuration
 
-```text
-  info:
-    config      .github/configs/shell-linter.rc      (org default)
-    exclusions  .github/configs/shell-linter.ignore  (added to the org default)
-    ! skipped   12 files: vendor/**, tests/fixtures/**
-```
+- **Config**
+  `.github/configs/.shellcheckrc`, from
+  [`template.shellcheckrc`](template.shellcheckrc). Without it,
+  shellcheck's defaults.
+- **Leave a path out**
+  with `shell-exclude`: shellcheck lints only the files it is given.
+- **Silence one finding**
+  with `# shellcheck disable=SC<code>` above its line, or `disable=` in the
+  config for every file.
+
+## 💻 Before a push
+
+The `lint-shell` hook of this repository runs the same lint on a machine,
+over the same files and with the same config, with shellcheck's
+[image](https://hub.docker.com/r/koalaman/shellcheck) at the same release,
+pinned by its digest. Its `args` are the globs of `shell-exclude`.
+
+> ⚠️ The hook needs [Docker](https://docs.docker.com/engine/install/).

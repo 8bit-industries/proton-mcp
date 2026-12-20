@@ -1,80 +1,49 @@
-# Copy of the 8bit-industries shared action test-shell.
-# Do not edit it here: change the source and copy it again.
-name: Test shell scripts
+name: Test shell
 description: >-
-  Run the bats tests of the shell scripts in the checkout, with bats-core:
-  each `<script>.bats` beside its script, and every test that tests no one
-  script but the repository as a whole. The test files run side by side,
-  through GNU parallel, one job per processor, and the tests of one file in
-  order. Fails when a test fails, and when the paths hold no test.
+  Runs every bats test of the repository, each *.bats tracked by git, with
+  bats-core and its bats-support and bats-assert libraries. Fails when a
+  test fails, and when there is no test to run.
 
 inputs:
-  paths:
+  exclude:
     description: >-
-      Directories or files whose tests to run, one per line, relative to the
-      checkout: a test runs itself, a script its test beside it, a directory
-      every test under it. Defaults to the whole checkout.
-    required: false
-    default: .
-  timeout:
-    description: >-
-      Seconds one test may take: a test that runs longer fails, named, instead
-      of holding the run. 0 for no limit.
-    required: false
-    default: "300"
+      Test files or directories left out, one git pathspec glob per line,
+      such as `vendor/**`. bats has no config file for paths.
+    default: ""
 
 runs:
   using: composite
   steps:
-    # The pinned releases (README, "Bumping a pinned binary"). bats-core
-    # publishes no release asset to checksum, so its pin is a version and
-    # the commit of its tag, bumped together. GNU parallel, which runs the
-    # test files side by side, is a version and the sha256 of its tarball.
-    - name: Prepare
-      id: prepare
+    # Without sudo, from the runner's tool cache when it holds these
+    # versions. The versions and the sha256 of each source archive move
+    # together.
+    - name: Install bats
+      id: install-bats
       shell: bash
       env:
-        BATS_VERSION: 1.14.0
-        BATS_COMMIT: eb7f42f8d608ac693d7a4b67474f6714ea68cfc5
-        PARALLEL_VERSION: "20261022"
-        PARALLEL_SHA256: 4fb0d2d4d14a4ef6448c788cb2bcfde9fbe00b8d4bdc637a7e4c08f8c5453a55
-        # Through the environment rather than interpolated into the script,
-        # so the input cannot inject shell.
-        PATHS: ${{ inputs.paths }}
-        TIMEOUT: ${{ inputs.timeout }}
-      run: '"$GITHUB_ACTION_PATH/prepare.sh"'
-
-    - name: Install bats and parallel
-      shell: bash
-      env:
-        BATS_VERSION: ${{ steps.prepare.outputs.version }}
-        BATS_COMMIT: ${{ steps.prepare.outputs.commit }}
-        PARALLEL_VERSION: ${{ steps.prepare.outputs.parallel-version }}
-        PARALLEL_SHA256: ${{ steps.prepare.outputs.parallel-sha256 }}
-        FILES: ${{ steps.prepare.outputs.files }}
+        BATS_VERSION: v1.14.0
+        BATS_SHA256: bb537b70b15b732f6d8827dd6578e3d8ce166636ce1f18ea9a074184fcce9177
+        SUPPORT_VERSION: v0.3.0
+        SUPPORT_SHA256: 7815237aafeb42ddcc1b8c698fc5808026d33317d8701d5ec2396e9634e2918f
+        ASSERT_VERSION: v2.2.4
+        ASSERT_SHA256: e305df20c4c36cba4570e10f1cd824efb1ae71d88b5ef474550781ebee04192f
       run: '"$GITHUB_ACTION_PATH/install.sh"'
 
-    - name: Test shell scripts
-      id: test
+    - name: Test shell
+      id: test-shell
       shell: bash
       env:
-        TOOL: ${{ steps.prepare.outputs.tool }}
-        TIMEOUT: ${{ steps.prepare.outputs.timeout }}
+        EXCLUDE: ${{ inputs.exclude }}
       run: '"$GITHUB_ACTION_PATH/test.sh"'
 
-    # Annotations, the result box with a link to the job summary, the log
-    # list and the summary table, from the SARIF written above, whether the
-    # tests passed or not. Run from the same checkout as this action.
+    # The verdict and the findings, as annotations and the job summary,
+    # whether the check passed or not. Run from the same checkout as this action.
     - name: Report
       if: always()
       shell: bash
       env:
-        TITLE: 🐚 SHELL TESTER
-        KIND: test
-        TOOL: ${{ steps.prepare.outputs.tool }}
-        REPORTS: ${{ steps.test.outputs.reports }}
-        OUTCOME: ${{ steps.test.outcome }}
-        STARTED_AT: ${{ steps.prepare.outputs.started-at }}
-        DEFAULT_LEVEL: error
-        CHECK_RUN_ID: ${{ job.check_run_id }}
+        TITLE: 🐚 shell
+        # failure when a step before failed, cancelled when one was
+        # cancelled; Report itself is not yet in steps.
+        OUTCOME: ${{ contains(steps.*.outcome, 'failure') && 'failure' || contains(steps.*.outcome, 'cancelled') && 'cancelled' || 'success' }}
       run: '"$GITHUB_ACTION_PATH/../../scripts/report.sh"'

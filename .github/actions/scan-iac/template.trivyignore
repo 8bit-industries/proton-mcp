@@ -1,0 +1,5 @@
+# trivy: findings ignored by ID, one per line. Empty by default.
+# Reference: https://github.com/aquasecurity/trivy/blob/v0.77.0/docs/guide/configuration/filtering.md
+#
+# An optional exp: date makes the ignore lapse, so the finding fails again:
+# AVD-DS-0002 exp:2027-01-31

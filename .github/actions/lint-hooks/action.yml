@@ -1,0 +1,38 @@
+name: Lint hooks
+description: >-
+  Fails when a pipeline lacks one of the jobs every pipeline has
+  (detect-changes, scan, lint, security-gate), or when the repository's
+  .pre-commit-config.yaml and its pipelines hold different checks: every
+  scan, lint and test a pipeline runs, but the image scan, has a hook of the
+  same name, and no other hook names a check. Each tool's hook must check
+  the whole repository before a push, at the version its action pins and
+  with the same config files, and the pin of 8bit-industries/actions must be
+  main's commit.
+
+runs:
+  using: composite
+  steps:
+    - name: Lint hooks
+      id: lint-hooks
+      shell: bash
+      env:
+        # The commit of the reusable workflow that runs this job: main's, as
+        # a pipeline calls it at @main. The job's token can't read the
+        # actions repository to ask.
+        ACTIONS_SHA: ${{ job.workflow_sha || github.job_workflow_sha }}
+        # A copy, run as ./.github/actions/lint-hooks, has a commit of its own
+        # repository there, never main's: its pins aren't compared.
+        ACTIONS_COPY: ${{ !contains(github.action_path, '/_actions/8bit-industries/actions/') }}
+      run: '"$GITHUB_ACTION_PATH/lint.sh"'
+
+    # The verdict and the findings, as annotations and the job summary,
+    # whether the check passed or not. Run from the same checkout as this action.
+    - name: Report
+      if: always()
+      shell: bash
+      env:
+        TITLE: 🪝 hooks
+        # failure when a step before failed, cancelled when one was
+        # cancelled; Report itself is not yet in steps.
+        OUTCOME: ${{ contains(steps.*.outcome, 'failure') && 'failure' || contains(steps.*.outcome, 'cancelled') && 'cancelled' || 'success' }}
+      run: '"$GITHUB_ACTION_PATH/../../scripts/report.sh"'

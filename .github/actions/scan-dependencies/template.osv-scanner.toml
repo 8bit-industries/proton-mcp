@@ -1,0 +1,32 @@
+# osv-scanner configuration: empty by default, every setting commented out.
+# Reference: https://google.github.io/osv-scanner/configuration/
+#
+# Directories to leave out are not set here: osv-scanner has no setting for
+# them, so the scan takes them as its `exclude` input.
+
+# Ignore a vulnerability by its ID, with the reason and a date to look again.
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# effectiveUntil = 2027-01-31 # Optional: after this date the ignore no longer applies
+# reason = "Not reachable: we never call the affected function"
+
+# Override packages: one or more fields to match each package against ...
+# [[PackageOverrides]]
+# name = "lib"
+# nameIsRegex = true # Optional: treat name as a regular expression
+# version = "1.0.0"
+# ecosystem = "Go"
+# group = "dev"
+# ... then what to do with the packages that match.
+# ignore = true                      # Ignore the package completely
+# vulnerability.ignore = true        # Ignore its vulnerabilities, still check its license
+# license.ignore = true              # Ignore its license, still check its vulnerabilities
+# license.override = ["MIT", "0BSD"] # Override its license
+# effectiveUntil = 2027-01-31        # Optional: after this date the override no longer applies
+# reason = "abc"                     # Optional: why it was added
+
+# Scan the Go version a go.mod names. Off by default.
+# ScanGoModVersion = true
+
+# The Go version to check the standard library against, without a prefix.
+# GoVersionOverride = "1.20.0"

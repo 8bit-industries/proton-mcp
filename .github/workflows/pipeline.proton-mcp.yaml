@@ -28,12 +28,17 @@ concurrency:
 # The pre-commit hooks run the same checks before a push. A public
 # repository cannot call the organisation's reusable workflows and actions,
 # so it runs Copies of them, from its own .github/workflows and
-# .github/actions: never edit one, copy them again.
+# .github/actions: never edit one, copy them again. They are called as `$/`,
+# this repository at the commit that runs, as the reusable workflows call
+# their actions: `./` would read a checkout that isn't there yet. Every
+# reusable workflow runs on GitHub's hosted runners, `runner: github`: the
+# organisation's own runner group refuses a public repository.
 jobs:
   detect-changes:
     name: ⚛️ proton-mcp
-    uses: ./.github/workflows/job.detect-changes.yaml
+    uses: $/.github/workflows/job.detect-changes.yaml
     with:
+      runner: github
       paths: |
         **
 
@@ -42,15 +47,24 @@ jobs:
     # `build` saves mail.tar, mcp.tar and proxy.tar into the `images` artifact.
     needs: [detect-changes, build]
     if: needs.detect-changes.outputs.detected == 'true'
-    uses: ./.github/workflows/job.scan.yaml
+    permissions:
+      contents: read
+      pull-requests: read # gitleaks lists the commits of a pull request
+    uses: $/.github/workflows/job.scan.yaml
+    secrets:
+      GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
     with:
+      runner: github
+      images: true
       image-artifact: images
 
   lint:
     name: 🧹 lint
     needs: [detect-changes]
     if: needs.detect-changes.outputs.detected == 'true'
-    uses: ./.github/workflows/job.lint.yaml
+    uses: $/.github/workflows/job.lint.yaml
+    with:
+      runner: github
 
   build:
     name: 🔨 build / 🐳 images
@@ -58,36 +72,23 @@ jobs:
     if: needs.detect-changes.outputs.detected == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - uses: $/.github/actions/checkout
       # The images of .github/configs/image-builder.yaml, uploaded as the
       # `images` artifact the scan reads.
-      - uses: ./.github/actions/build-images
+      - uses: $/.github/actions/build-images
 
   test:
-    name: 🧪 test / 🐍 python
+    name: 🧪 test
     needs: [detect-changes]
     if: needs.detect-changes.outputs.detected == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/test-python
-
-  # The tests of install.sh's release download, tests/install.bats, and of
-  # build-tarball's package.sh, the .bats file beside it.
-  test-shell:
-    name: 🧪 test / 🐚 shell
-    needs: [detect-changes]
-    if: needs.detect-changes.outputs.detected == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/test-shell
+    uses: $/.github/workflows/job.test.yaml
+    with:
+      runner: github
+      # The MCP server's tests, tests/mcp.
+      python: true
+      # The tests of install.sh's release download, tests/install.bats, and
+      # of build-tarball's package.sh, the .bats file beside it.
+      shell: true
 
   version:
     name: 🏷️ version / 🔖 semver
@@ -99,13 +100,12 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
       release: ${{ steps.version.outputs.release }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: $/.github/actions/checkout
         with:
-          persist-credentials: false
           # The whole history and its tags: a version is worked out from them.
           fetch-depth: 0
       - id: version
-        uses: ./.github/actions/version
+        uses: $/.github/actions/version
 
   # The assets of a release: the source as proton-mcp.tar.gz, its sha256 and
   # install.sh, which downloads them. Built on every run, released from main.
@@ -115,20 +115,18 @@ jobs:
     if: needs.detect-changes.outputs.detected == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/build-tarball
+      - uses: $/.github/actions/checkout
+      - uses: $/.github/actions/build-tarball
         with:
           version: ${{ needs.version.outputs.version }}
 
   security-gate:
     name: ⚛️ proton-mcp
-    needs: [detect-changes, scan, lint, build, test, test-shell, version, build-tarball]
+    needs: [detect-changes, scan, lint, build, test, version, build-tarball]
     if: always()
-    uses: ./.github/workflows/job.security-gate.yaml
+    uses: $/.github/workflows/job.security-gate.yaml
     with:
-      name: proton-mcp
+      runner: github
       needs: ${{ toJSON(needs) }}
       detected: ${{ needs.detect-changes.outputs.detected }}
 
@@ -146,10 +144,8 @@ jobs:
     permissions:
       contents: write # creates the release and its tag
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/release-github
+      - uses: $/.github/actions/checkout
+      - uses: $/.github/actions/release-github
         with:
           artifact-name: release-assets
           directory: ${{ runner.temp }}/release-assets

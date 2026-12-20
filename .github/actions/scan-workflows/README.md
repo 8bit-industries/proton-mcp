@@ -1,65 +1,36 @@
 # 📜 scan-workflows
 
-Hardens the pipeline itself. It audits every workflow and composite action
-for the weaknesses attackers exploit: untrusted input injected into scripts,
-actions not pinned to a commit, credentials left in a checkout, and
-permissions broader than a job requires. The Dependabot configuration and
-the pre-commit configuration are audited with them.
+Finds security issues in GitHub Actions workflows and actions: script
+injection, unpinned actions, credentials left in a checkout. Runs
+[zizmor](https://docs.zizmor.sh) 1.33.1 through the official
+[zizmor-action](https://github.com/zizmorcore/zizmor-action).
 
-> ℹ️ Scans the whole repository unless explicit paths are given, less the
-> paths its exclusions leave out. Only files tracked by git are scanned.
-
-> ⚠️ Fails when it finds no workflow or action to scan.
+## 🚀 Usage
 
 ```yaml
-- uses: 8bit-industries/actions/.github/actions/scan-workflows@main
-  with:
-    # Optional. Directories, or workflow and action files, one per line.
-    # Default: the whole repository.
-    paths: .
-    # Optional. Token for the audits that look up the actions and pre-commit
-    # hooks in use online. They are omitted when it cannot read one of
-    # those repositories.
-    # Default: the job's own token.
-    github-token: ${{ github.token }}
+jobs:
+  scan:
+    name: 🛡️ scan
+    permissions:
+      contents: read
+      pull-requests: read # gitleaks lists the commits of a pull request
+    uses: 8bit-industries/actions/.github/workflows/job.scan.yaml@main
+    secrets:
+      GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
 ```
 
-- **Configuration:**
-  `.github/configs/workflow-scanner.yaml`
-  ([zizmor](https://docs.zizmor.sh/configuration/)) holds the rules and the
-  findings accepted across the repository. A repository's own file replaces
-  the default.
-- **Exclusions:**
-  `.github/configs/workflow-scanner.ignore`
-  holds the paths that are not scanned at all, one
-  [git glob](https://git-scm.com/docs/gitglossary#Documentation/gitglossary.txt-glob)
-  per line, where `*` stays within a directory and `**` crosses directories.
-  It adds to the action's own list, which is empty.
+## 🎛️ Inputs
 
-The default configuration permits `8bit-industries` reusable workflows and
-actions at a branch or tag such as `@main` in place of a pinned commit, and
-switches off the audit that suggests GitHub's self-repository syntax, which
-the workflow lint rejects.
+- **`workflows`**: runs the scan; on by default.
 
-> ⚠️ Retain both rules in a replacement. Without the first, every
-> `uses: 8bit-industries/…@main` line in your own workflows fails the scan.
-> Without the second, the scan suggests syntax that fails
-> [lint-workflows](../lint-workflows/README.md).
+## ⚙️ Configuration
 
-A public repository's own token cannot read a private repository it
-names, such as the one these actions and their pre-commit hooks come from.
-The scan then omits the online audits, names the repositories it cannot read
-in the log, and still runs every other audit over every file.
-
-To exempt a single finding, place `# zizmor: ignore[<audit>]` on its line,
-with the reason on the line above.
-
-When the exclusions leave a file out, the heading says so, with the number
-of tracked files left out and each pattern that matched one:
-
-```text
-  info:
-    config      .github/configs/workflow-scanner.yaml    (org default)
-    exclusions  .github/configs/workflow-scanner.ignore  (added to the org default)
-    ! skipped   1 file: vendor/**
-```
+- **Config**
+  `.github/configs/zizmor.yml`, from
+  [`template.zizmor.yml`](template.zizmor.yml). Without it, zizmor's
+  defaults, which flag an action called at `@main`: allow ours with
+  `"8bit-industries/*": ref-pin` under `rules.unpinned-uses.config.policies`.
+- **Leave a path out:** not needed; zizmor reads only workflows and actions.
+- **Silence one finding**
+  with `# zizmor: ignore[<audit>]` on its line, or under
+  `rules.<audit>.ignore` in the config.

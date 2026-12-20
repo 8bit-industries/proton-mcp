@@ -6,7 +6,7 @@
 # and keeps only the command-line `bridge` binary: no Qt GUI.
 
 # ── fetch ────────────────────────────────────────────────────────────────────
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS fetch
+FROM debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747 AS fetch
 
 # src/mail/VERSION is the Bridge release, bumped by a pull request.
 # src/mail/PROTON_SIGNING_KEY is the fingerprint of Proton's Bridge signing key, the
@@ -41,7 +41,7 @@ RUN BRIDGE_VERSION=$(tr -d '[:space:]' < /fetch/VERSION) \
  && install -D -m 0755 /fetch/root/usr/lib/protonmail/bridge/bridge /out/bridge
 
 # ── runtime ──────────────────────────────────────────────────────────────────
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+FROM debian:trixie-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
 
 # What the `bridge` binary links against, and `pass` with gnupg: Bridge's
 # keychain in a container without D-Bus. tini reaps and forwards signals.

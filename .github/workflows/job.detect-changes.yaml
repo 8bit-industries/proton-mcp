@@ -1,14 +1,26 @@
-# Copy of the 8bit-industries shared job template job.detect-changes.yaml.
-# Do not edit it here: change the source and copy it again.
+# Reusable workflow: did this pull request or push change any of the paths a
+# pipeline is responsible for? The first job of every pipeline: the other
+# jobs run only when it says so, and a job skipped by its `if:` uses no
+# runner. Callable from any 8bit industries repository as
+#   uses: 8bit-industries/actions/.github/workflows/job.detect-changes.yaml@main
+#
+# The calling job has the id detect-changes and is named for the pipeline's
+# component with its emoji, so the check reads
+# `<emoji> <component> / 🕵️ detect-changes`.
 name: job.detect-changes
 
 on:
   workflow_call:
     inputs:
-      paths:
+      runner:
         description: >-
-          Paths that belong to the Component, one glob per line, relative to
-          the repository root, e.g. src/bootstrap/**.
+          The Runner group the jobs run on, or `github` for GitHub's hosted
+          ubuntu-latest. A public repository passes `github`: the Private
+          group refuses public repositories, and their jobs would wait forever.
+        type: string
+        default: Private
+      paths:
+        description: Globs of the paths that belong to the pipeline, one per line, relative to the repository root.
         type: string
         required: true
     outputs:
@@ -20,25 +32,18 @@ permissions:
   contents: read
 
 jobs:
-  # Its id and name are the template's, and the action's. The calling job has
-  # the same id and is named for the Pipeline's Component with its emoji, so
-  # the check reads `<emoji> <component> / 🕵️ detect-changes`. The workflow's
-  # outputs above read from this job by its id: rename both together.
   detect-changes:
     name: 🕵️ detect-changes
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner == 'github' && 'ubuntu-latest' || fromJSON(format('{{"group":"{0}"}}', inputs.runner)) }}
     outputs:
-      # From whichever of the two steps ran; a copy has only one.
-      detected: ${{ join(steps.*.outputs.detected, '') }}
+      detected: ${{ steps.detect.outputs.detected }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: $/.github/actions/checkout
         with:
-          # A pull request needs its merge commit and the base's tip. A push
-          # needs the tip before it, however many commits back: all history.
-          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
-          persist-credentials: false
-
-      - id: shared
-        uses: ./.github/actions/detect-changes
+          # A pull request needs its merge commit and the base's tip; a push
+          # the tip before it, and a merge queue its base, however far back.
+          fetch-depth: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && '0' || '2' }}
+      - id: detect
+        uses: $/.github/actions/detect-changes
         with:
           paths: ${{ inputs.paths }}

@@ -1,37 +1,28 @@
 #!/usr/bin/env bash
-# scan-code: the 'Install scanner' step of action.yml.
+# scan-code: the 'Install opengrep' step of action.yml.
 #
-# The release binary, checked against the pinned sha256 before it is
-# installed.
+# Installs opengrep with its own install script, taken from a pinned commit,
+# which refuses a binary whose signature cosign cannot verify.
 set -euo pipefail
 
 # ── parameters ──────────────────────────────────────────────────────────────
 # Everything this script reads from the environment: what action.yml
 # passes in through env:, and the runner's own variables.
-action_path=${GITHUB_ACTION_PATH:?}     # this action's directory
-runner_temp=${RUNNER_TEMP:?}            # the runner's scratch directory
-opengrep_version=${OPENGREP_VERSION:?}  # pinned opengrep release
-opengrep_sha256=${OPENGREP_SHA256:?}    # sha256 of its release asset
-# Where the binary is installed. Unset on a runner; .github/scripts/run-action.sh
-# passes a directory that needs no root.
-install_dir=${INSTALL_DIR:-/usr/local/bin}
-
-# ── installed ───────────────────────────────────────────────────────────────
-# Nothing to do when the pinned release is already where it would go: on a
-# machine, from an earlier run. A runner starts without it.
-if [ -x "$install_dir/opengrep" ] && [ "$("$install_dir/opengrep" --version 2> /dev/null)" = "$opengrep_version" ]; then
-  echo "opengrep ${opengrep_version} is installed in ${install_dir}"
-  exit 0
-fi
+commit=${OPENGREP_COMMIT:?}   # the commit of opengrep/opengrep the install script is taken from
+version=${OPENGREP_VERSION:?} # the opengrep release to install, such as v2.2.0
+temp=${RUNNER_TEMP:?}         # the runner's scratch directory
+path_file=${GITHUB_PATH:?}    # the runner's PATH file
 
 # ── install ─────────────────────────────────────────────────────────────────
-# Download the release asset, check it against the pinned sha256 and
-# install it, folded into one log group.
-echo "::group::Install opengrep"
-download="$runner_temp/$(basename "$action_path").download"
-"$action_path/../../scripts/download.sh" \
-  "https://github.com/opengrep/opengrep/releases/download/v${opengrep_version}/opengrep_manylinux_x86" \
-  "$opengrep_sha256" "$download"
-mkdir -p "$install_dir"
-install -m 0755 "$download" "$install_dir/opengrep"
-echo "::endgroup::"
+# The pinned script, which checks the release's signature with cosign. It
+# installs under $HOME, and skips that check for a release already there:
+# a $HOME of the job's own, in the runner's scratch directory, makes it
+# download and check the release every run, whatever another job left.
+script="$temp/opengrep-install.sh"
+home="$temp/opengrep"
+curl -fsSL "https://raw.githubusercontent.com/opengrep/opengrep/$commit/install.sh" -o "$script"
+HOME=$home bash "$script" -v "$version" --verify-signatures
+
+# ── path ────────────────────────────────────────────────────────────────────
+# The pinned release on the PATH of the later steps, not its `latest` link.
+echo "$home/.opengrep/cli/$version" >> "$path_file"

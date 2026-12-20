@@ -355,54 +355,6 @@ config/mail-auth-matrix.csv
 config/token-auth-matrix.csv
 # uv's virtual environment
 .venv/
-# The image tars the build-images hook saves for the image scan
-.images/
-
-# The tools of the scans and lints read their own config files from the
-# checkout when they find one, beside the configuration the actions hand
-# them. A repository's settings are in .github/configs/ only, so none of
-# these is ever committed; .semgrepignore is the code scan's own copy. Every
-# repository ends its .gitignore with this block, to the end of this file:
-# keep it last. A repository's language templates go just above it.
-# gitleaks
-.gitleaks.toml
-.gitleaksignore
-# zizmor
-zizmor.yml
-zizmor.yaml
-# osv-scanner
-osv-scanner.toml
-# opengrep
-.semgrepignore
-.semgrep.yml
-.semgrep.yaml
-.semgrep/
-# trivy
-.trivyignore
-.trivyignore.yaml
-trivy.yaml
-# grype
-.grype.yaml
-.grype.yml
-.grype/
-# shellcheck
-.shellcheckrc
-shellcheckrc
-# markdownlint
-.markdownlint.json
-.markdownlint.jsonc
-.markdownlint.yaml
-.markdownlint.yml
-.markdownlint.cjs
-.markdownlint.mjs
-.markdownlint-cli2.jsonc
-.markdownlint-cli2.yaml
-.markdownlint-cli2.cjs
-.markdownlint-cli2.mjs
-.markdownlintignore
-# actionlint
-.github/actionlint.yaml
-.github/actionlint.yml
 
 # Python bytecode, written when the tests run
 __pycache__/

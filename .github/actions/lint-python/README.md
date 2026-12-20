@@ -1,65 +1,31 @@
 # 🐍 lint-python
 
-Keeps Python code correct, secure and consistently formatted. It reports
-syntax errors, undefined names, likely bugs, insecure calls such as `eval`,
-`pickle` or `shell=True`, outdated syntax and unsorted imports, and every
-file the formatter would change, all with
-[Ruff](https://docs.astral.sh/ruff/). It identifies the Python files itself,
-by `.py` or `.pyi` or by a python first line, so none is overlooked.
+Catches bugs and style drift in Python code, and checks its formatting. Runs
+[ruff](https://docs.astral.sh/ruff/) 0.17.8 through the official
+[ruff-action](https://github.com/astral-sh/ruff-action), once to lint and
+once to check the formatting.
 
-> ℹ️ Lints the whole repository unless explicit paths are given, less the
-> paths its exclusions leave out.
-
-> ⚠️ Fails when it finds no Python file to lint.
-
-> ⚠️ Formatting is part of the check: a file `ruff format` would change is a
-> finding, like a lint finding.
+## 🚀 Usage
 
 ```yaml
-- uses: 8bit-industries/actions/.github/actions/lint-python@main
-  with:
-    # Optional. Directories or files to lint, one per line.
-    # Default: the whole repository.
-    paths: .
+jobs:
+  lint:
+    name: 🧹 lint
+    uses: 8bit-industries/actions/.github/workflows/job.lint.yaml@main
 ```
 
-- **Configuration:**
-  `.github/configs/python-linter.toml`
-  ([Ruff](https://docs.astral.sh/ruff/configuration/), in `ruff.toml`'s
-  format) holds the rules, the target Python version, the line length and
-  the formatting, for the lint and the format check alike. A repository's
-  own file replaces the default. The default selects Ruff's own rules plus
-  warnings, import order, likely bugs, outdated syntax, simplifications and
-  [security checks](https://docs.astral.sh/ruff/rules/#flake8-bandit-s),
-  and allows `assert` in tests.
-- **Exclusions:**
-  `.github/configs/python-linter.ignore`
-  holds the paths that are not linted at all, one
-  [git glob](https://git-scm.com/docs/gitglossary#Documentation/gitglossary.txt-glob)
-  per line, where `*` stays within a directory and `**` crosses directories.
-  It adds to the action's own list, which leaves out virtual environments
-  and installed packages a repository tracks (`.venv`, `venv`,
-  `__pypackages__`, `site-packages`).
+## 🎛️ Inputs
 
-To exempt a single line, end it with `# noqa: <code>`, with the reason.
+- **`python`**: runs the lint and the format check; on by default.
 
-> ℹ️ The configuration is read from `.github/configs/` only. A
-> `[tool.ruff]` table in `pyproject.toml` is not read, so the check before a
-> commit and the pipeline always agree.
+## ⚙️ Configuration
 
-When the exclusions leave a file out, the heading says so, with the number
-of tracked files left out and each pattern that matched one:
-
-```text
-  info:
-    config      .github/configs/python-linter.toml   (org default)
-    exclusions  .github/configs/python-linter.ignore (added to the org default)
-    ! skipped   3 files: vendor/**
-```
-
-On a workstation, the same check fixes what Ruff can fix and formats the
-files first, then reports what is left:
-
-```bash
-~/your-clone-of-this-repository/.github/scripts/run-action.sh lint-python --env FIX=true
-```
+- **Config**
+  `.github/configs/ruff.toml`, from
+  [`template.ruff.toml`](template.ruff.toml). Without it, ruff's defaults.
+  Its paths are read from the repository's root.
+- **Leave a path out**
+  with `extend-exclude` in the config.
+- **Silence one finding**
+  with `# noqa: <code>` on its line, or `lint.per-file-ignores` in the
+  config.

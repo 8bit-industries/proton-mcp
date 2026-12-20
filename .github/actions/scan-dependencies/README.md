@@ -1,49 +1,43 @@
 # 🕸️ scan-dependencies
 
-Reports known vulnerabilities in the libraries a repository depends on. It
-locates every lockfile under the given paths and checks each pinned version
-against a public advisory database, so a vulnerable package is reported on
-the first pipeline run after its advisory is published.
+Finds dependencies with known vulnerabilities, from every lockfile, in the
+[OSV](https://osv.dev) database. Runs
+[osv-scanner](https://google.github.io/osv-scanner/) through the official
+[osv-scanner-action](https://github.com/google/osv-scanner-action) 2.8.0.
 
-> ℹ️ Scans the whole repository unless explicit paths are given, less the
-> paths its exclusions leave out.
-
-> ⚠️ Fails when it finds no lockfile to scan. Disable it in a repository
-> that has none.
+## 🚀 Usage
 
 ```yaml
-- uses: 8bit-industries/actions/.github/actions/scan-dependencies@main
-  with:
-    # Optional. Directories searched for lockfiles, recursively, one per
-    # line. Default: the whole repository.
-    paths: .
+jobs:
+  scan:
+    name: 🛡️ scan
+    permissions:
+      contents: read
+      pull-requests: read # gitleaks lists the commits of a pull request
+    uses: 8bit-industries/actions/.github/workflows/job.scan.yaml@main
+    secrets:
+      GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+    with:
+      dependencies-exclude: |
+        **/examples
 ```
 
-- **Configuration:**
-  `.github/configs/dependency-scanner.toml`
-  ([osv-scanner](https://google.github.io/osv-scanner/configuration/)) holds
-  every accepted vulnerability, only with its reason and an `ignoreUntil`
-  date, after which it fails the scan again. A repository's own file
-  replaces the default.
-- **Exclusions:**
-  `.github/configs/dependency-scanner.ignore`
-  holds the paths that are not searched for lockfiles, one
-  [git glob](https://git-scm.com/docs/gitglossary#Documentation/gitglossary.txt-glob)
-  per line, where `*` stays within a directory and `**` crosses directories,
-  such as a directory of test fixtures. It adds to the action's own list,
-  which is empty.
+> ⚠️ Fails without a lockfile: commit one, or set `dependencies: false`.
 
-> ℹ️ When the exclusions leave a file out, the scan is given the
-> directories and files they leave in, each searched recursively, rather
-> than the paths themselves. A directory that is not tracked by git is then
-> not searched.
+## 🎛️ Inputs
 
-When the exclusions leave a file out, the heading says so, with the number
-of tracked files left out and each pattern that matched one:
+- **`dependencies`**: runs the scan; on by default.
+- **`dependencies-exclude`**
+  (`exclude` on the action): directories left out, one glob per line.
 
-```text
-  info:
-    config      .github/configs/dependency-scanner.toml    (org default)
-    exclusions  .github/configs/dependency-scanner.ignore  (added to the org default)
-    ! skipped   2 files: tests/fixtures/**
-```
+## ⚙️ Configuration
+
+- **Config**
+  `.github/configs/osv-scanner.toml`, from
+  [`template.osv-scanner.toml`](template.osv-scanner.toml). Without it,
+  every vulnerability fails the scan.
+- **Leave a path out**
+  with `dependencies-exclude`: osv-scanner has no setting for it. It leaves
+  out directories, not single files.
+- **Silence one finding**
+  with an `[[IgnoredVulns]]` entry: its id, reason and `effectiveUntil`.

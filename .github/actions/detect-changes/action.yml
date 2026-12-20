@@ -1,37 +1,31 @@
-# Copy of the 8bit-industries shared action detect-changes.
-# Do not edit it here: change the source and copy it again.
 name: Detect changes
 description: >-
-  Did this pull request or push change any of the given paths? On a pull
-  request it compares the merge commit with the tip of the base branch; on a
-  push, with the branch's tip before the push, so a push of several commits
-  is seen whole. A manual run always counts as changed, and so does a commit
-  with nothing to compare against. The calling job checks out with
-  `fetch-depth: 2` on a pull request and `fetch-depth: 0` on a push.
+  Did this pull request or push change any of the given paths? A pull
+  request compares its merge commit with the base branch's tip, a merge
+  queue with its base_sha, a push with the branch's tip before the push. Any other event, such as a manual or
+  scheduled run, counts as changed, and so does a commit with nothing to
+  compare with. The calling job checks
+  out with fetch-depth 2 on a pull request and 0 on a push or merge queue.
 
 inputs:
   paths:
-    description: >-
-      Globs of the paths that belong to the caller, one per line, relative
-      to the repository root, e.g. src/bootstrap/**.
+    description: Globs of the paths that belong to the caller, one per line, relative to the repository root.
     required: true
 
 outputs:
   detected:
     description: "'true' when a path changed or the run is manual, otherwise 'false'."
-    value: ${{ steps.diff.outputs.detected }}
+    value: ${{ steps.detect.outputs.detected }}
 
 runs:
   using: composite
   steps:
-    # The heading, the diff, the result box and the job summary.
     - name: Detect changes
-      id: diff
+      id: detect
       shell: bash
       env:
-        # Through the environment rather than interpolated into the script,
-        # so the input cannot inject shell.
         PATHS: ${{ inputs.paths }}
         EVENT: ${{ github.event_name }}
         BEFORE: ${{ github.event.before }}
+        MERGE_BASE: ${{ github.event.merge_group.base_sha }}
       run: '"$GITHUB_ACTION_PATH/detect-changes.sh"'

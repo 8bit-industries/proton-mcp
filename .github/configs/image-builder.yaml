@@ -1,5 +1,5 @@
-# The images the Pipeline's build job and the build-images hook build, each
-# saved as <name>.tar for the image scan. Tagged as compose names them.
+# The images the Pipeline's build job builds with build-images, each saved
+# as <name>.tar for the image scan. Tagged as compose names them.
 images:
   - name: mail
     context: src/mail

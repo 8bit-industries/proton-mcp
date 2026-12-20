@@ -1,0 +1,7 @@
+# gitleaks: findings ignored by fingerprint, one per line. Empty by default.
+# Reference: https://github.com/gitleaks/gitleaks/blob/v8.30.1/README.md#gitleaksignore
+# The action reads this file from the repository's root only.
+#
+# The fingerprint is printed with each finding in the job's log:
+# <commit>:<file>:<rule>:<line>
+# cd5226711335c68be1e720b318b7bc3135a30eb2:config/example.yaml:generic-api-key:12

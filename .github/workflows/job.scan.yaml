@@ -1,81 +1,73 @@
-# Copy of the 8bit-industries shared job template job.scan.yaml.
-# Do not edit it here: change the source and copy it again.
+# Reusable workflow: security scans of the repository, one job per subject.
+# Callable from any 8bit industries repository as
+#   uses: 8bit-industries/actions/.github/workflows/job.scan.yaml@main
+#
+# Each job checks out and calls one composite action, scan-<subject>, which
+# runs the tool's own GitHub Action, pinned at a commit, with the tool's own
+# config file from the caller's .github/configs/ when it has one. A job is
+# named for what it scans, never for the tool:
+#
+#   🛡️ scan / 🤫 secrets        scan-secrets        gitleaks
+#   🛡️ scan / 📜 workflows      scan-workflows      zizmor
+#   🛡️ scan / 🕸️ dependencies   scan-dependencies   osv-scanner
+#   🛡️ scan / 🐛 code           scan-code           opengrep
+#   🛡️ scan / 🏗️ iac            scan-iac            trivy config
+#   🛡️ scan / 🐳 images         scan-images         grype
+#
+# Every subject is on unless switched off, but images, which needs an image
+# built in the same run. Every step calls this repository's actions as `$/`,
+# which resolves to this repository at the commit that runs, wherever the
+# template is called from: a pull request here runs the actions it changes,
+# and a caller at @main runs main's. The gitleaks license is the
+# organization secret GITLEAKS_LICENSE, which the caller passes by name.
 name: job.scan
 
 on:
   workflow_call:
     inputs:
-      # Per subject: a boolean named after it that runs it (on by default),
-      # then what it covers, one path per
-      # line, relative to the checkout. One set per subject, so narrowing or
-      # switching off one scan leaves the others whole.
+      runner:
+        description: >-
+          The Runner group the jobs run on, or `github` for GitHub's hosted
+          ubuntu-latest. A public repository passes `github`: the Private
+          group refuses public repositories, and their jobs would wait forever.
+        type: string
+        default: Private
       secrets:
         description: Run `🛡️ scan / 🤫 secrets`.
         type: boolean
         default: true
-      secrets-paths:
-        description: >-
-          Paths whose git history `🛡️ scan / 🤫 secrets` scans. Defaults to the
-          whole history.
-        type: string
-        default: .
-
       workflows:
         description: Run `🛡️ scan / 📜 workflows`.
         type: boolean
         default: true
-      workflows-paths:
-        description: Directories or files for `🛡️ scan / 📜 workflows`. Defaults to the whole checkout.
-        type: string
-        default: .
-
       dependencies:
-        description: Run `🛡️ scan / 🕸️ dependencies`.
+        description: Run `🛡️ scan / 🕸️ dependencies`. Needs a lockfile.
         type: boolean
         default: true
-      dependencies-paths:
-        description: Directories searched for lockfiles by `🛡️ scan / 🕸️ dependencies`. Defaults to the whole checkout.
+      dependencies-exclude:
+        description: Directories `🛡️ scan / 🕸️ dependencies` leaves out, one `**/<dir>` glob per line, such as `**/examples`.
         type: string
-        default: .
-
+        default: ""
       code:
         description: Run `🛡️ scan / 🐛 code`.
         type: boolean
         default: true
-      code-paths:
-        description: Directories or files for `🛡️ scan / 🐛 code`. Defaults to the whole checkout.
-        type: string
-        default: .
-      code-languages:
-        description: >-
-          Rule packs for `🛡️ scan / 🐛 code`, e.g. "terraform bash". Empty (the
-          default) detects them from the tracked files under code-paths.
-        type: string
-        default: ""
-
       iac:
         description: Run `🛡️ scan / 🏗️ iac`.
         type: boolean
         default: true
-      iac-paths:
-        description: Directories or files for `🛡️ scan / 🏗️ iac`. Defaults to the whole checkout.
-        type: string
-        default: .
-
-      # `🛡️ scan / 🐳 images` scans an artifact, so it takes no paths.
       images:
-        description: >-
-          Run `🛡️ scan / 🐳 images`; needs `image-artifact`. Switch it off in a
-          repository without an image to scan.
+        description: Run `🛡️ scan / 🐳 images`. Needs image-artifact.
         type: boolean
-        default: true
+        default: false
       image-artifact:
-        description: >-
-          Name of an artifact of this run holding the images to scan, one
-          *.tar each, the output of `docker save -o <name>.tar <image>`;
-          every *.tar in it is scanned. Required with `images`.
+        description: The artifact of this run that holds the images, one *.tar each, for `🛡️ scan / 🐳 images`.
         type: string
         default: ""
+    secrets:
+      GITLEAKS_LICENSE:
+        description: The gitleaks-action license key, for `🛡️ scan / 🤫 secrets`.
+        required: false
 
 permissions:
   contents: read
@@ -84,82 +76,58 @@ jobs:
   secrets:
     name: 🤫 secrets
     if: inputs.secrets
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner == 'github' && 'ubuntu-latest' || fromJSON(format('{{"group":"{0}"}}', inputs.runner)) }}
+    permissions:
+      contents: read
+      pull-requests: read # gitleaks lists the commits of a pull request
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: $/.github/actions/checkout
         with:
-          fetch-depth: 0 # scans history, not just the diff
-          persist-credentials: false
-      - uses: ./.github/actions/scan-secrets
+          fetch-depth: 0 # gitleaks reads the commits, not only the files
+      - uses: $/.github/actions/scan-secrets
         with:
-          paths: ${{ inputs.secrets-paths }}
+          license: ${{ secrets.GITLEAKS_LICENSE }}
 
   workflows:
     name: 📜 workflows
     if: inputs.workflows
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner == 'github' && 'ubuntu-latest' || fromJSON(format('{{"group":"{0}"}}', inputs.runner)) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/scan-workflows
-        with:
-          paths: ${{ inputs.workflows-paths }}
+      - uses: $/.github/actions/checkout
+      - uses: $/.github/actions/scan-workflows
 
   dependencies:
     name: 🕸️ dependencies
     if: inputs.dependencies
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner == 'github' && 'ubuntu-latest' || fromJSON(format('{{"group":"{0}"}}', inputs.runner)) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: $/.github/actions/checkout
+      - uses: $/.github/actions/scan-dependencies
         with:
-          persist-credentials: false
-      - uses: ./.github/actions/scan-dependencies
-        with:
-          paths: ${{ inputs.dependencies-paths }}
+          exclude: ${{ inputs.dependencies-exclude }}
 
   code:
     name: 🐛 code
     if: inputs.code
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner == 'github' && 'ubuntu-latest' || fromJSON(format('{{"group":"{0}"}}', inputs.runner)) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/scan-code
-        with:
-          paths: ${{ inputs.code-paths }}
-          languages: ${{ inputs.code-languages }}
+      - uses: $/.github/actions/checkout
+      - uses: $/.github/actions/scan-code
 
   iac:
     name: 🏗️ iac
     if: inputs.iac
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner == 'github' && 'ubuntu-latest' || fromJSON(format('{{"group":"{0}"}}', inputs.runner)) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/scan-iac
-        with:
-          paths: ${{ inputs.iac-paths }}
+      - uses: $/.github/actions/checkout
+      - uses: $/.github/actions/scan-iac
 
-  # With `images` on and no `image-artifact`, scan-images fails in its
-  # first step, and with an artifact that holds no *.tar, in its scan. Every
-  # *.tar of the artifact is scanned, each with its own SARIF.
   images:
     name: 🐳 images
     if: inputs.images
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner == 'github' && 'ubuntu-latest' || fromJSON(format('{{"group":"{0}"}}', inputs.runner)) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # The image is an artifact, so only .github/configs is checked out,
-          # plus the action and its scripts for the `./` step here.
-          sparse-checkout: |
-            .github/configs
-            .github/actions
-            .github/scripts
-      - uses: ./.github/actions/scan-images
+      - uses: $/.github/actions/checkout
+      - uses: $/.github/actions/scan-images
         with:
           artifact: ${{ inputs.image-artifact }}

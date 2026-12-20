@@ -1,0 +1,560 @@
+# Ruff 0.17.8 configuration: every setting at its default, commented out.
+# Reference: https://docs.astral.sh/ruff/settings/
+# Generated with `ruff config --output-format json`; uncomment a line to change it.
+# Paths are read from the repository's root, not from this folder.
+
+# A list of builtins to treat as defined references, in addition to the system
+# builtins.
+# builtins = []
+# A path to the cache directory.
+# cache-dir = ".ruff_cache"
+# A list of file patterns to exclude from formatting and linting.
+# exclude = [".bzr", ".direnv", ".eggs", ".git", ".git-rewrite", ".hg", ".mypy_cache", ".nox", ".pants.d", ".pytype", ".ruff_cache", ".svn", ".tox", ".venv", "__pypackages__", "_build", "buck-out", "dist", "node_modules", "venv"]
+# A path to a local `pyproject.toml` or `ruff.toml` file to merge into this
+# configuration.
+# extend = null
+# A list of file patterns to omit from formatting and linting, in addition to
+# those specified by [`exclude`](#exclude).
+# extend-exclude = []
+# A list of file patterns to include when linting, in addition to those
+# specified by [`include`](#include).
+# extend-include = []
+# A mapping of custom file extensions to known file types (overridden by the
+# `--extension` command-line flag).
+# extension = {}
+# Enable fix behavior by-default when running `ruff` (overridden by the
+# `--fix` and `--no-fix` command-line flags).
+# fix = false
+# Like [`fix`](#fix), but disables reporting on leftover violation.
+# fix-only = false
+# Whether to enforce [`exclude`](#exclude) and [`extend-exclude`](#extend-
+# exclude) patterns, even for paths that are passed to Ruff explicitly.
+# force-exclude = false
+# A list of file patterns to include when linting.
+# include = ["*.py", "*.pyi", "*.pyw", "*.ipynb", "*.md", "**/pyproject.toml", "**/ruff.toml", "**/.ruff.toml"]
+# The number of spaces per indentation level (tab).
+# indent-width = 4
+# The line length to use when enforcing long-lines violations (like `E501`)
+# and at which `isort` and the formatter prefers to wrap lines.
+# line-length = 88
+# Mark the specified directories as namespace packages.
+# namespace-packages = []
+# The style in which violation messages should be formatted: `"full"`
+# (default) (shows source), `"concise"`, `"grouped"` (group messages by file),
+# `"json"` (machine-readable), `"junit"` (machine-readable XML), `"github"`
+# (GitHub Actions annotations), `"gitlab"` (GitLab CI code quality report),
+# `"pylint"` (Pylint text format) or `"azure"` (Azure Pipeline logging
+# commands).
+# output-format = "full"
+# Whether to prefer rule codes over human-readable rule names in diagnostic
+# output, even when preview mode is enabled.
+# output-prefer-rule-codes = false
+# A list of mappings from glob-style file pattern to Python version to use
+# when checking the corresponding file(s).
+# per-file-target-version = {}
+# Whether to enable preview mode.
+# preview = false
+# Enforce a requirement on the version of Ruff, to enforce at runtime.
+# required-version = null
+# Whether to automatically exclude files that are ignored by `.ignore`,
+# `.gitignore`, `.git/info/exclude`, and global `gitignore` files.
+# respect-gitignore = true
+# Whether to show an enumeration of all fixed lint violations (overridden by
+# the `--show-fixes` command-line flag).
+# show-fixes = false
+# The directories to consider when resolving first- vs.
+# src = [".", "src"]
+# The minimum Python version to target, e.g., when considering automatic code
+# upgrades, like rewriting type annotations.
+# target-version = "py311"
+# Enable application of unsafe fixes.
+# unsafe-fixes = null
+
+[analyze]
+# Whether to detect imports from string literals.
+# detect-string-imports = false
+# Whether to generate a map from file to files that it depends on
+# (dependencies) or files that depend on it (dependents).
+# direction = "dependencies"
+# A list of file patterns to exclude from analysis in addition to the files
+# excluded globally (see [`exclude`](#exclude), and [`extend-
+# exclude`](#extend-exclude)).
+# exclude = []
+# A map from file path to the list of Python or non-Python file paths or globs
+# that should be considered dependencies of that file, regardless of whether
+# relevant imports are detected.
+# include-dependencies = {}
+# Whether to enable preview mode.
+# preview = false
+# The minimum number of dots in a string to consider it a valid import.
+# string-imports-min-dots = 2
+# Whether to include imports that are only used for type checking (i.e.,
+# imports within `if TYPE_CHECKING:` blocks).
+# type-checking-imports = true
+
+[format]
+# Whether to format code snippets in docstrings.
+# docstring-code-format = false
+# Set the line length used when formatting code snippets in docstrings.
+# docstring-code-line-length = "dynamic"
+# A list of file patterns to exclude from formatting in addition to the files
+# excluded globally (see [`exclude`](#exclude), and [`extend-
+# exclude`](#extend-exclude)).
+# exclude = []
+# Whether to use spaces or tabs for indentation.
+# indent-style = "space"
+# The character Ruff uses at the end of a line.
+# line-ending = "auto"
+# Controls the quote style for nested strings inside interpolated string
+# expressions.
+# nested-string-quote-style = "alternating"
+# Whether to enable the unstable preview style formatting.
+# preview = false
+# Configures the preferred quote character for strings.
+# quote-style = "double"
+# Ruff uses existing trailing commas as an indication that short lines should
+# be left separate.
+# skip-magic-trailing-comma = false
+
+[lint]
+# A list of allowed "confusable" Unicode characters to ignore when enforcing
+# `RUF001`, `RUF002`, and `RUF003`.
+# allowed-confusables = []
+# A regular expression used to identify "dummy" variables, or those which
+# should be ignored when enforcing (e.g.) unused-variable rules.
+# dummy-variable-rgx = "^(_+|(_+[\\p{XID_Continue}]*[\\p{XID_Continue}--_]+?))$"
+# A list of file patterns to exclude from linting in addition to the files
+# excluded globally (see [`exclude`](#exclude), and [`extend-
+# exclude`](#extend-exclude)).
+# exclude = []
+# Whether to require exact codes to select preview rules.
+# explicit-preview-rules = false
+# A list of rule codes or prefixes to consider fixable, in addition to those
+# specified by [`fixable`](#lint_fixable).
+# extend-fixable = []
+# A list of mappings from file pattern to rule codes or prefixes to exclude,
+# in addition to any rules excluded by [`per-file-ignores`](#lint_per-file-
+# ignores).
+# extend-per-file-ignores = {}
+# A list of rule codes or prefixes for which unsafe fixes should be considered
+# safe.
+# extend-safe-fixes = []
+# A list of rule codes or prefixes to enable, in addition to those specified
+# by [`select`](#lint_select).
+# extend-select = []
+# A list of rule codes or prefixes for which safe fixes should be considered
+# unsafe.
+# extend-unsafe-fixes = []
+# A list of rule codes or prefixes that are unsupported by Ruff, but should be
+# preserved when (e.g.) validating `# noqa` directives.
+# external = []
+# A list of rule codes or prefixes to consider fixable.
+# fixable = ["ALL"]
+# Whether to allow rules to add `from __future__ import annotations` in cases
+# where this would simplify a fix or enable a new diagnostic.
+# future-annotations = false
+# A list of rule codes or prefixes to ignore.
+# ignore = []
+# A list of objects that should be treated equivalently to a `logging.Logger`
+# object.
+# logger-objects = []
+# A list of mappings from file pattern to rule codes or prefixes to exclude,
+# when considering any matching files.
+# per-file-ignores = {}
+# Whether to enable preview mode.
+# preview = false
+# A list of rule codes or prefixes to enable.
+# select: See https://docs.astral.sh/ruff/default-rules/ or run `ruff check --show-settings --isolated`
+# A list of task tags to recognize (e.g., "TODO", "FIXME", "XXX").
+# task-tags = ["TODO", "FIXME", "XXX"]
+# Whether to allow imports from the third-party `typing_extensions` module for
+# Python versions before a symbol was added to the first-party `typing`
+# module.
+# typing-extensions = true
+# A list of modules whose exports should be treated equivalently to members of
+# the `typing` module.
+# typing-modules = []
+# A list of rule codes or prefixes to consider non-fixable.
+# unfixable = []
+
+[lint.flake8-annotations]
+# Whether to suppress `ANN401` for dynamically typed `*args` and `**kwargs`
+# arguments.
+# allow-star-arg-any = false
+# Whether to suppress `ANN*` rules for any declaration that hasn't been typed
+# at all.
+# ignore-fully-untyped = false
+# Whether to allow the omission of a return type hint for `__init__` if at
+# least one argument is annotated.
+# mypy-init-return = false
+# Whether to suppress `ANN000`-level violations for arguments matching the
+# "dummy" variable regex (like `_`).
+# suppress-dummy-args = false
+# Whether to suppress `ANN200`-level violations for functions that meet either
+# of the following criteria: - Contain no `return` statement.
+# suppress-none-returning = false
+
+[lint.flake8-bandit]
+# A list of callable names, whose result may be safely passed into [`markupsaf
+# e.Markup`](https://markupsafe.palletsprojects.com/en/stable/escaping/#markup
+# safe.Markup).
+# allowed-markup-calls = []
+# Whether to disallow `try`-`except`-`pass` (`S110`) for specific exception
+# types.
+# check-typed-exception = false
+# A list of additional callable names that behave like [`markupsafe.Markup`](h
+# ttps://markupsafe.palletsprojects.com/en/stable/escaping/#markupsafe.Markup)
+# .
+# extend-markup-names = []
+# A list of directories to consider temporary (see `S108`).
+# hardcoded-tmp-directory = ["/tmp", "/var/tmp", "/dev/shm"]
+# A list of directories to consider temporary, in addition to those specified
+# by [`hardcoded-tmp-directory`](#lint_flake8-bandit_hardcoded-tmp-directory)
+# (see `S108`).
+# hardcoded-tmp-directory-extend = []
+
+[lint.flake8-boolean-trap]
+# Additional callable functions with which to allow boolean traps.
+# extend-allowed-calls = []
+
+[lint.flake8-bugbear]
+# Additional callable functions to consider "immutable" when evaluating, e.g.,
+# the `function-call-in-parameter-default` rule (`B008`) or `function-call-in-
+# dataclass-field-default` rule (`RUF009`).
+# extend-immutable-calls = []
+
+[lint.flake8-builtins]
+# List of builtin module names to allow.
+# allowed-modules = []
+# Ignore list of builtins.
+# ignorelist = []
+# Compare module names instead of full module paths.
+# strict-checking = false
+
+[lint.flake8-comprehensions]
+# Allow `dict` calls that make use of keyword arguments (e.g., `dict(a=1,
+# b=2)`).
+# allow-dict-calls-with-keyword-arguments = false
+
+[lint.flake8-copyright]
+# Author to enforce within the copyright notice.
+# author = null
+# A minimum file size (in bytes) required for a copyright notice to be
+# enforced.
+# min-file-size = 0
+# The regular expression used to match the copyright notice, compiled with the
+# [`regex`](https://docs.rs/regex/latest/regex/) crate.
+# notice-rgx = "(?i)Copyright\s+((?:\(C\)|©)\s+)?\d{4}((-|,\s)\d{4})*"
+
+[lint.flake8-errmsg]
+# Maximum string length for string literals in exception messages.
+# max-string-length = 0
+
+[lint.flake8-gettext]
+# Additional function names to consider as internationalization calls, in
+# addition to those included in [`function-
+# names`](#lint_flake8-gettext_function-names).
+# extend-function-names = []
+# The function names to consider as internationalization calls.
+# function-names = ["_", "gettext", "ngettext"]
+
+[lint.flake8-implicit-str-concat]
+# Whether to allow implicit string concatenations for multiline strings.
+# allow-multiline = true
+
+[lint.flake8-import-conventions]
+# The conventional aliases for imports.
+# aliases = {"altair": "alt", "datetime": "dt", "matplotlib": "mpl", "matplotlib.pyplot": "plt", "networkx": "nx", "numpy": "np", "numpy.typing": "npt", "pandas": "pd", "seaborn": "sns", "tensorflow": "tf", "tkinter":  "tk", "holoviews": "hv", "panel": "pn", "plotly.express": "px", "polars": "pl", "pyarrow": "pa", "xml.etree.ElementTree": "ET"}
+# A mapping from module to its banned import aliases.
+# banned-aliases = {}
+# A list of modules that should not be imported from using the `from ...
+# banned-from = []
+# A mapping from module to conventional import alias.
+# extend-aliases = {}
+
+[lint.flake8-pytest-style]
+# Boolean flag specifying whether `@pytest.fixture()` without parameters
+# should have parentheses.
+# fixture-parentheses = false
+# Boolean flag specifying whether `@pytest.mark.foo()` without parameters
+# should have parentheses.
+# mark-parentheses = false
+# Expected type for multiple argument names in `@pytest.mark.parametrize`.
+# parametrize-names-type = tuple
+# Expected type for each row of values in `@pytest.mark.parametrize` in case
+# of multiple parameters.
+# parametrize-values-row-type = tuple
+# Expected type for the list of values rows in `@pytest.mark.parametrize`.
+# parametrize-values-type = list
+# List of additional exception names that require a match= parameter in a
+# `pytest.raises()` call.
+# raises-extend-require-match-for = []
+# List of exception names that require a match= parameter in a
+# `pytest.raises()` call.
+# raises-require-match-for = ["BaseException", "Exception", "ValueError", "OSError", "IOError", "EnvironmentError", "socket.error"]
+# List of additional warning names that require a match= parameter in a
+# `pytest.warns()` call.
+# warns-extend-require-match-for = []
+# List of warning names that require a match= parameter in a `pytest.warns()`
+# call.
+# warns-require-match-for = ["Warning", "UserWarning", "DeprecationWarning"]
+
+[lint.flake8-quotes]
+# Whether to avoid using single quotes if a string contains single quotes, or
+# vice-versa with double quotes, as per [PEP
+# 8](https://peps.python.org/pep-0008/#string-quotes).
+# avoid-escape = true
+# Quote style to prefer for docstrings (either "single" or "double").
+# docstring-quotes = "double"
+# Quote style to prefer for inline strings (either "single" or "double").
+# inline-quotes = "double"
+# Quote style to prefer for multiline strings (either "single" or "double").
+# multiline-quotes = "double"
+
+[lint.flake8-self]
+# Additional names to ignore when considering `flake8-self` violations, in
+# addition to those included in [`ignore-names`](#lint_flake8-self_ignore-
+# names).
+# extend-ignore-names = []
+# A list of names to ignore when considering `flake8-self` violations.
+# ignore-names = ["_make", "_asdict", "_replace", "_fields", "_field_defaults", "_name_", "_value_"]
+
+[lint.flake8-tidy-imports]
+# Specific modules that may not be imported lazily, or `"all"` to forbid lazy
+# imports except for any modules excluded from the selector.
+# ban-lazy = []
+# Whether to ban all relative imports (`"all"`), or only those imports that
+# extend into the parent module or beyond (`"parents"`).
+# ban-relative-imports = "parents"
+# Specific modules or module members that may not be imported or accessed.
+# banned-api = {}
+# List of specific modules that may not be imported at module level, and
+# should instead be imported lazily (e.g., within a function definition, or an
+# `if TYPE_CHECKING:` block, or some other nested context).
+# banned-module-level-imports = []
+# Additional modules or module members that may not be imported or accessed.
+# extend-banned-api = {}
+# Specific modules that must be imported lazily in contexts where `lazy
+# import` is legal, or `"all"` to require every lazily-convertible import to
+# use the `lazy` keyword.
+# require-lazy = []
+
+[lint.flake8-type-checking]
+# Exempt certain modules from needing to be moved into type-checking blocks.
+# exempt-modules = ["typing"]
+# Whether to add quotes around type annotations, if doing so would allow the
+# corresponding import to be moved into a type-checking block.
+# quote-annotations = false
+# Exempt classes that list any of the enumerated classes as a base class from
+# needing to be moved into type-checking blocks.
+# runtime-evaluated-base-classes = {}
+# Exempt classes and functions decorated with any of the enumerated decorators
+# from being moved into type-checking blocks.
+# runtime-evaluated-decorators = {}
+# Enforce `TC001`, `TC002`, and `TC003` rules even when valid runtime imports
+# are present for the same module.
+# strict = false
+
+[lint.flake8-unused-arguments]
+# Whether to allow unused variadic arguments, like `*args` and `**kwargs`.
+# ignore-variadic-names = false
+
+[lint.isort]
+# Sort imports taking into account case sensitivity.
+# case-sensitive = false
+# An override list of tokens to always recognize as a Class for [`order-by-
+# type`](#lint_isort_order-by-type) regardless of casing.
+# classes = []
+# Combines as imports on the same line.
+# combine-as-imports = false
+# An override list of tokens to always recognize as a CONSTANT for [`order-by-
+# type`](#lint_isort_order-by-type) regardless of casing.
+# constants = []
+# Define a default section for any imports that don't fit into the specified
+# [`section-order`](#lint_isort_section-order).
+# default-section = "third-party"
+# Whether to automatically mark imports from within the same package as first-
+# party.
+# detect-same-package = true
+# A list of modules to consider standard-library, in addition to those known
+# to Ruff in advance.
+# extra-standard-library = []
+# Forces all from imports to appear on their own line.
+# force-single-line = false
+# Don't sort straight-style imports (like `import sys`) before from-style
+# imports (like `from itertools import groupby`).
+# force-sort-within-sections = false
+# Force specific imports to the top of their appropriate section.
+# force-to-top = []
+# Force `import from` statements with multiple members and at least one alias
+# (e.g., `import A as B`) to wrap such that every line contains exactly one
+# member.
+# force-wrap-aliases = false
+# A list of modules to separate into auxiliary block(s) of imports, in the
+# order specified.
+# forced-separate = []
+# Whether to place `import from` imports before straight imports when sorting.
+# from-first = false
+# A mapping from import section names to their heading comments.
+# import-heading = {}
+# A list of modules to consider first-party, regardless of whether they can be
+# identified as such via introspection of the local filesystem.
+# known-first-party = []
+# A list of modules to consider being a local folder.
+# known-local-folder = []
+# A list of modules to consider third-party, regardless of whether they can be
+# identified as such via introspection of the local filesystem.
+# known-third-party = []
+# Sort imports by their string length, such that shorter imports appear before
+# longer imports.
+# length-sort = false
+# Sort straight imports by their string length.
+# length-sort-straight = false
+# The number of blank lines to place after imports.
+# lines-after-imports = -1
+# The number of lines to place between "direct" and `import from` imports.
+# lines-between-types = 0
+# A list of sections that should _not_ be delineated from the previous section
+# via empty lines.
+# no-lines-before = []
+# Put all imports into the same section bucket.
+# no-sections = false
+# Order imports by type, which is determined by case, in addition to
+# alphabetically.
+# order-by-type = true
+# Whether to place "closer" imports (fewer `.` characters, most local) before
+# "further" imports (more `.` characters, least local), or vice versa.
+# relative-imports-order = "furthest-to-closest"
+# Add the specified import line to all files.
+# required-imports = []
+# Override in which order the sections should be output.
+# section-order = ["future", "standard-library", "third-party", "first-party", "local-folder"]
+# A list of mappings from section names to modules.
+# sections = {}
+# One or more modules to exclude from the single line rule.
+# single-line-exclusions = []
+# If a comma is placed after the last member in a multi-line import, then the
+# imports will never be folded into one line.
+# split-on-trailing-comma = true
+# An override list of tokens to always recognize as a var for [`order-by-
+# type`](#lint_isort_order-by-type) regardless of casing.
+# variables = []
+
+[lint.mccabe]
+# The maximum McCabe complexity to allow before triggering `C901` errors.
+# max-complexity = 10
+
+[lint.pep8-naming]
+# A list of decorators that, when applied to a method, indicate that the
+# method should be treated as a class method (in addition to the builtin
+# `@classmethod`).
+# classmethod-decorators = []
+# Additional names (or patterns) to ignore when considering `pep8-naming`
+# violations, in addition to those included in [`ignore-
+# names`](#lint_pep8-naming_ignore-names).
+# extend-ignore-names = []
+# A list of names (or patterns) to ignore when considering `pep8-naming`
+# violations.
+# ignore-names = ["setUp", "tearDown", "setUpClass", "tearDownClass", "setUpModule", "tearDownModule", "asyncSetUp", "asyncTearDown", "setUpTestData", "failureException", "longMessage", "maxDiff"]
+# A list of decorators that, when applied to a method, indicate that the
+# method should be treated as a static method (in addition to the builtin
+# `@staticmethod`).
+# staticmethod-decorators = []
+
+[lint.pycodestyle]
+# Whether line-length violations (`E501`) should be triggered for comments
+# starting with [`task-tags`](#lint_task-tags) (by default: "TODO", "FIXME",
+# and "XXX").
+# ignore-overlong-task-comments = false
+# The maximum line length to allow for [`doc-line-too-
+# long`](https://docs.astral.sh/ruff/rules/doc-line-too-long/) violations
+# within documentation (`W505`), including standalone comments.
+# max-doc-length = null
+# The maximum line length to allow for [`line-too-
+# long`](https://docs.astral.sh/ruff/rules/line-too-long/) violations.
+# max-line-length = null
+
+[lint.pydoclint]
+# Skip docstrings which fit on a single line.
+# ignore-one-line-docstrings = false
+
+[lint.pydocstyle]
+# Whether to use Google-style, NumPy-style conventions, or the [PEP
+# 257](https://peps.python.org/pep-0257/) defaults when analyzing docstring
+# sections.
+# convention = null
+# Ignore docstrings for functions or methods decorated with the specified
+# fully-qualified decorators.
+# ignore-decorators = []
+# If set to `true`, ignore missing documentation for `*args` and `**kwargs`
+# parameters.
+# ignore-var-parameters = false
+# A list of decorators that, when applied to a method, indicate that the
+# method should be treated as a property (in addition to the builtin
+# `@property` and standard-library `@functools.cached_property`).
+# property-decorators = []
+
+[lint.pyflakes]
+# A list of modules to ignore when considering unused imports.
+# allowed-unused-imports = []
+# Additional functions or classes to consider generic, such that any
+# subscripts should be treated as type annotation (e.g., `ForeignKey` in
+# `django.db.models.ForeignKey["User"]`.
+# extend-generics = []
+
+[lint.pylint]
+# Dunder methods name to allow, in addition to the default set from the Python
+# standard library (see `PLW3201`).
+# allow-dunder-method-names = []
+# Constant types to ignore when used as "magic values" (see `PLR2004`).
+# allow-magic-value-types = ["str", "bytes"]
+# Specific literal values to ignore when used as "magic values" (see
+# `PLR2004`).
+# allow-magic-values = [0, 1, -1, 0.0, 1.0, -1.0, "", "__main__"]
+# Literal values to ignore when used as "magic values" (see `PLR2004`), in
+# addition to those included in [`allow-magic-values`](#lint_pylint_allow-
+# magic-values).
+# extend-allow-magic-values = []
+# Maximum number of arguments allowed for a function or method definition (see
+# `PLR0913`).
+# max-args = 5
+# Maximum number of Boolean expressions allowed within a single `if` statement
+# (see `PLR0916`).
+# max-bool-expr = 5
+# Maximum number of branches allowed for a function or method body (see
+# `PLR0912`).
+# max-branches = 12
+# Maximum number of local variables allowed for a function or method body (see
+# `PLR0914`).
+# max-locals = 15
+# Maximum number of nested blocks allowed within a function or method body
+# (see `PLR1702`).
+# max-nested-blocks = 5
+# Maximum number of positional arguments allowed for a function or method
+# definition (see `PLR0917`).
+# max-positional-args = 5
+# Maximum number of public methods allowed for a class (see `PLR0904`).
+# max-public-methods = 20
+# Maximum number of return statements allowed for a function or method body
+# (see `PLR0911`)
+# max-returns = 6
+# Maximum number of statements allowed for a function or method body (see
+# `PLR0915`).
+# max-statements = 50
+# Maximum number of statements allowed for a try clause body (see `W0717`).
+# max-statements-in-try = 5
+
+[lint.pyupgrade]
+# Whether to avoid [PEP 585](https://peps.python.org/pep-0585/) (`List[int]`
+# -> `list[int]`) and [PEP 604](https://peps.python.org/pep-0604/)
+# (`Union[str, int]` -> `str | int`) rewrites even if a file imports `from
+# __future__ import annotations`.
+# keep-runtime-typing = false
+
+[lint.ruff]
+# Whether to prefer accessing items keyed by tuples with parentheses around
+# the tuple (see `RUF031`).
+# parenthesize-tuple-in-subscript = false
+# Whether to require `__init__.py` files to contain no code at all, including
+# imports and `__all__` assignments (see `RUF067`).
+# strictly-empty-init-modules = false

@@ -1,65 +1,43 @@
-# Copy of the 8bit-industries shared action scan-iac.
-# Do not edit it here: change the source and copy it again.
 name: Scan infrastructure as code
 description: >-
-  Scan Terraform, Dockerfiles and Kubernetes manifests in the checkout for
-  HIGH and CRITICAL misconfiguration, with trivy config. Silence a finding in
-  place with `#trivy:ignore:<id>` on the line above it, or above its resource
-  to cover the whole resource, and the reason on the line above that, or in
-  the repository's .github/configs/iac-scanner.yaml. Leaves out what
-  default.ignore beside this action and the repository's
-  .github/configs/iac-scanner.ignore match. Fails when the paths hold none
-  of these.
-
-inputs:
-  paths:
-    description: >-
-      Files or directories to scan, one per line, relative to the checkout.
-      Defaults to the whole checkout.
-    required: false
-    default: .
+  Scans Terraform, Dockerfiles, Kubernetes, Helm, CloudFormation and other
+  infrastructure as code for misconfigurations with trivy.
 
 runs:
   using: composite
   steps:
-    # The pinned release: version and the sha256 of its asset, bumped
-    # together (job.scan.yaml says how).
-    - name: Prepare
-      id: prepare
-      shell: bash
+    - name: Scan infrastructure as code
+      id: scan-infrastructure-as-code
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
       env:
-        TRIVY_VERSION: 0.76.2
-        TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
-        # Through the environment rather than interpolated into the script,
-        # so the input cannot inject shell.
-        PATHS: ${{ inputs.paths }}
-      run: '"$GITHUB_ACTION_PATH/prepare.sh"'
+        # The checks the release embeds, not the latest bundle: a newer
+        # bundle would fail a repository that did not change, and the hook
+        # runs the embedded ones too.
+        TRIVY_SKIP_CHECK_UPDATE: "true"
+      with:
+        # A fixed release, never latest: see GHSA-69fq-xp46-6x23.
+        version: v0.77.0
+        scan-type: config
+        scan-ref: .
+        # SARIF for the Report step, which lists each finding in the log too.
+        format: sarif
+        output: ${{ runner.temp }}/scan-iac.sarif
+        limit-severities-for-sarif: "true"
+        exit-code: "1"
+        # Empty when the repository has no config: trivy then uses its defaults.
+        trivy-config: ${{ hashFiles('.github/configs/trivy.yaml') != '' && '.github/configs/trivy.yaml' || '' }}
+        # Findings ignored by ID, when the repository has the file.
+        trivyignores: ${{ hashFiles('.github/configs/.trivyignore') != '' && '.github/configs/.trivyignore' || '' }}
 
-    - name: Install scanner
-      shell: bash
-      env:
-        TRIVY_VERSION: ${{ steps.prepare.outputs.version }}
-        TRIVY_SHA256: ${{ steps.prepare.outputs.sha256 }}
-      run: '"$GITHUB_ACTION_PATH/install.sh"'
-
-    - name: Scan configuration
-      id: scan
-      shell: bash
-      env:
-        TOOL: ${{ steps.prepare.outputs.tool }}
-      run: '"$GITHUB_ACTION_PATH/scan.sh"'
-
-    # Annotations, the result box with a link to the job summary, the log
-    # list and the summary table, from the SARIF written above, whether the
-    # scan passed or not. Run from the same checkout as this action.
+    # The verdict and the findings, as annotations and the job summary,
+    # whether the check passed or not. Run from the same checkout as this action.
     - name: Report
       if: always()
       shell: bash
       env:
-        TITLE: 🏗️ IAC SCANNER
-        TOOL: ${{ steps.prepare.outputs.tool }}
-        REPORTS: ${{ steps.scan.outputs.reports }}
-        OUTCOME: ${{ steps.scan.outcome }}
-        STARTED_AT: ${{ steps.prepare.outputs.started-at }}
-        CHECK_RUN_ID: ${{ job.check_run_id }}
+        TITLE: 🏗️ iac
+        # failure when a step before failed, cancelled when one was
+        # cancelled; Report itself is not yet in steps.
+        OUTCOME: ${{ contains(steps.*.outcome, 'failure') && 'failure' || contains(steps.*.outcome, 'cancelled') && 'cancelled' || 'success' }}
+        SARIF: ${{ runner.temp }}/scan-iac.sarif
       run: '"$GITHUB_ACTION_PATH/../../scripts/report.sh"'

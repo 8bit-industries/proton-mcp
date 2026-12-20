@@ -1,45 +1,38 @@
 #!/usr/bin/env bash
 # build-images: the 'Prepare' step of action.yml.
 #
-# First, so the heading is the first thing in the log: it draws it, under
-# it the input the build was called with and the images it builds. It reads
-# the repository's .github/configs/image-builder.yaml and fails, naming
-# every mistake, before anything is built.
+# Reads the repository's .github/configs/image-builder.yaml and checks it,
+# so the build starts only from a config that is right: fails, naming every
+# mistake at once, when the file is missing, lists no images, or an image
+# has no name, context or tag, a context without a Dockerfile, a platform
+# that is not os/arch, or the name of another; and when Docker is missing.
+# Writes the images, as JSON, to a file the Build images step reads.
 set -euo pipefail
 
 # ── parameters ──────────────────────────────────────────────────────────────
-# Everything this script reads from the environment: what action.yml
-# passes in through env:, and the runner's own variables.
-action_path=${GITHUB_ACTION_PATH:?}  # this action's directory
-runner_temp=${RUNNER_TEMP:?}         # the runner's scratch directory
-github_output=${GITHUB_OUTPUT:?}     # file the step's outputs are appended to
-artifact=${ARTIFACT?}                # input `artifact`
-# The machine's own folder for the images, in place of the artifact. Empty
-# in this step on a runner; .github/scripts/run-action.sh passes it to every
-# step with --env.
-images_dir=${IMAGES_DIR:-}
-
-# ── helpers ─────────────────────────────────────────────────────────────────
-# box, inputs and info, which draw the heading; yaml_json, which reads the
-# config.
-export LC_ALL=C.UTF-8 # ${#…} counts characters, not bytes
-# shellcheck source=../../scripts/box.sh
-. "$action_path/../../scripts/box.sh"
-# shellcheck source=../../scripts/yaml.sh
-. "$action_path/../../scripts/yaml.sh"
+# Everything this script reads from the environment: the runner's own
+# variables.
+runner_temp=${RUNNER_TEMP:?}      # the runner's scratch directory
+github_output=${GITHUB_OUTPUT:?}  # file the step's outputs are appended to
 
 # ── config ──────────────────────────────────────────────────────────────────
-# The repository's own, always: which images it has is no org default.
+# The repository's own, always: which images it has is no default. Read as
+# JSON with either yq: mikefarah's, which the runners have, or the Python one.
 config=.github/configs/image-builder.yaml
-if [ ! -f "$config" ]; then
+if [[ ! -f $config ]]; then
   echo "::error file=${config}::no ${config}: list the images to build there, each with its name, context and tag"
   exit 1
 fi
-if ! documents=$(yaml_json "$config"); then
-  echo "::error file=${config}::cannot read ${config}: it is not YAML, or yq is not installed"
+if [[ $(yq --version 2>&1) == *mikefarah* ]]; then
+  read_yaml=(yq -o=json '.')
+else
+  read_yaml=(yq '.')
+fi
+if ! document=$("${read_yaml[@]}" "$config"); then
+  echo "::error file=${config}::cannot read ${config}: it is not YAML"
   exit 1
 fi
-if ! images=$(jq -ce '.[0].images | select(type == "array" and length > 0)' <<< "$documents"); then
+if ! images=$(jq -ce '.images | select(type == "array" and length > 0)' <<< "$document"); then
   echo "::error file=${config}::${config} lists no images: an \`images:\` list, each with its name, context and tag"
   exit 1
 fi
@@ -66,39 +59,20 @@ mapfile -t wrong < <(jq -r '
 mapfile -t twice < <(jq -r '[.[] | objects | .name // empty | tostring] | group_by(.)[] | select(length > 1) | .[0]' <<< "$images")
 for name in "${twice[@]}"; do wrong+=("image ${name}: listed twice, and both would be ${name}.tar"); done
 while IFS=$'\t' read -r name context; do
-  case "$context" in
+  case $context in
     /* | -* | .. | ../* | */../* | */..) wrong+=("image ${name}: context ${context} is not a folder of the checkout") ;;
-    *) [ -f "$context/Dockerfile" ] || wrong+=("image ${name}: no Dockerfile in ${context}") ;;
+    *) [[ -f $context/Dockerfile ]] || wrong+=("image ${name}: no Dockerfile in ${context}") ;;
   esac
 done < <(jq -r '.[] | objects | select((.context // "") != "") | [(.name // "?" | tostring), (.context | tostring)] | @tsv' <<< "$images")
 if ! command -v docker > /dev/null; then wrong+=("no docker on the PATH"); fi
-if [ "${#wrong[@]}" -gt 0 ]; then
+if [[ ${#wrong[@]} -gt 0 ]]; then
   for line in "${wrong[@]}"; do echo "::error file=${config}::${line}"; done
   exit 1
 fi
 
-# ── heading ─────────────────────────────────────────────────────────────────
-# The 8bit industries box, the input, the images and the config under it,
-# and a blank line.
-version=$(docker version --format '{{.Client.Version}}' 2> /dev/null || echo unknown)
-count=$(jq length <<< "$images")
-built="artifact ${artifact}"
-found=()
-if [ -n "$images_dir" ]; then
-  built="folder ${images_dir}"
-  found=(folder "$images_dir")
-fi
-box "👾 8bit industries" "$(emoji "🐳") IMAGE BUILDER" "docker ${version} · ${count} image$([ "$count" -eq 1 ] || echo s) · ${built}"
-inputs artifact "$(mark_default "$artifact" images)"
-info ${found[@]+"${found[@]}"} images "$(jq -r 'map("\(.name).tar ← \(.context)") | join("\n")' <<< "$images")" \
-  config "$(mark "$config" "(repository's own)")"
-echo # a blank line closes the heading
-
 # ── outputs ─────────────────────────────────────────────────────────────────
-# For the later steps: the images, checked, in a file of their own, and for
-# the report the tool and when the build started.
-list="$runner_temp/$(basename "$action_path").images.json"
+# The images, checked, in a file of their own for the Build images step.
+list="$runner_temp/build-images.images.json"
 printf '%s\n' "$images" > "$list"
+jq -r '.[] | "\(.name).tar ← \(.context) (\(.platform))"' <<< "$images"
 echo "images=${list}" >> "$github_output"
-echo "tool=docker ${version}" >> "$github_output"
-echo "started-at=$(date +%s)" >> "$github_output"

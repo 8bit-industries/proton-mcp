@@ -1,32 +1,31 @@
 # 🚧 security-gate
 
-Provides a single check to require, whatever the shape of the pipeline. It
-reads the result of every job that precedes it, distinguishes a job that was
-rightly skipped from one that was not, and passes only when everything that
-had to run has succeeded. Deploys follow it, so nothing is released past a
-failed check. Its log and the run's summary page show every job at a glance,
-under the title `SECURITY GATE · <component>`. See [Security gate](../../../README.md#-security-gate).
-[job.security-gate.yaml](../../workflows/README.md#-jobsecurity-gateyaml) wraps it as the last job of
-a pipeline, which is the simpler way to use it.
+The last job before a pipeline's deploys, and its one required check. It
+fails when the change was not checked: a job failed or was cancelled, or a
+check was skipped although the pipeline's paths changed. When nothing
+changed, skipped checks pass.
 
-> ⚠️ Fails when the gate's job doesn't list `detect-changes` in its
-> `needs:`. List every check there too, and leave the deploys out.
-
-> ⚠️ Run the gate's job with `if: always()`. Without it, a failed or skipped
-> check skips the gate, and a skipped required check does not block a pull
-> request.
+## 🚀 Usage
 
 ```yaml
-- uses: 8bit-industries/actions/.github/actions/security-gate@main
-  with:
-    # Required. The name of the pipeline without its emoji, as shown in
-    # the gate's title.
-    name: domain
-    # Required. The results of the jobs the gate needs, as JSON. Always
-    # exactly this expression.
-    needs: ${{ toJSON(needs) }}
-    # Required. The output of the detect-changes job.
-    detected: ${{ needs.detect-changes.outputs.detected }}
+jobs:
+  security-gate:
+    name: 🧰 your-component
+    needs: [detect-changes, scan, lint]
+    if: always()
+    uses: 8bit-industries/actions/.github/workflows/job.security-gate.yaml@main
+    with:
+      needs: ${{ toJSON(needs) }}
+      detected: ${{ needs.detect-changes.outputs.detected }}
 ```
 
-No configuration file.
+> ⚠️ Give it `if: always()`, and `detect-changes` and every check in
+> `needs`, or it is skipped with a failed check and reports nothing.
+
+> ℹ️ Make `🧰 your-component / 🚧 security-gate` the branch's required
+> check: GitHub matches it by its whole name, emoji included.
+
+## 🎛️ Inputs
+
+- **`needs`**: the job's needs, always `${{ toJSON(needs) }}`.
+- **`detected`**: the `detected` output of `detect-changes`.

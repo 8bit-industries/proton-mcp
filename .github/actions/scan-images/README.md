@@ -1,73 +1,49 @@
 # 🐳 scan-images
 
-Inspects container images before they are released. It inventories every
-package in each image and fails on high and critical vulnerabilities for
-which a fix is available, so that every finding can be acted upon. The
-images are supplied as one workflow artifact holding a `*.tar` per image,
-each produced by `docker save -o <name>.tar <image>`.
+Finds known vulnerabilities in container images before they ship: every
+image of one artifact. Runs [grype](https://github.com/anchore/grype)
+0.124.0, installed by the official
+[scan-action](https://github.com/anchore/scan-action)'s `download-grype`.
 
-Every image is scanned, in name order, against one update of the
-vulnerability database, and reported on its own, so one failing image never
-hides the findings of another.
+## 🚀 Usage
 
-> ⚠️ Fails when no image artifact is given.
+Each image is a `*.tar` from `docker save`, all in one artifact uploaded
+by an earlier job of the run:
+
+```yaml
+jobs:
+  scan:
+    name: 🛡️ scan
+    needs: [build]
+    permissions:
+      contents: read
+      pull-requests: read # gitleaks lists the commits of a pull request
+    uses: 8bit-industries/actions/.github/workflows/job.scan.yaml@main
+    secrets:
+      GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+    with:
+      images: true
+      image-artifact: images
+```
+
+> ⚠️ Fails when an image has a finding of medium severity or higher. Every
+> other image is still scanned, and each failing one is named.
 
 > ⚠️ Fails when the artifact holds no `*.tar`.
 
-```yaml
-- uses: 8bit-industries/actions/.github/actions/scan-images@main
-  with:
-    # Required. Name of the artifact of this run that holds the images,
-    # one *.tar each, such as mail.tar and mcp.tar, or image.tar alone.
-    artifact: images
-```
+## 🎛️ Inputs
 
-Configuration: `.github/configs/image-scanner.yaml`
-([grype](https://oss.anchore.com/docs/reference/grype/configuration/)). The
-default fails on high and critical vulnerabilities for which a fix is
-available.
+- **`images`**: runs the scan; off by default.
+- **`image-artifact`**
+  (`artifact` on the action): the artifact that holds the images; required.
 
-> ⚠️ Retain `fail-on-severity` in a replacement, or the scan never fails.
+## ⚙️ Configuration
 
-> ⚠️ Retain `only-fixed` in a replacement, or the scan also fails on
-> vulnerabilities that have no fix yet.
-
-## 💻 Before a commit
-
-The `scan-images` hook runs the same scan on a workstation, so a vulnerable
-package is found before the push rather than after it. A workstation has no
-workflow artifact: the hook scans every `*.tar` in `.images`, a folder at
-the root of the repository, which the
-[build-images](../build-images/README.md) hook right before it builds:
-
-```yaml
-repos:
-  - repo: https://github.com/8bit-industries/actions
-    rev: <commit>
-    hooks:
-      - id: build-images
-      - id: scan-images
-```
-
-> ⚠️ Fails when `.images` holds no `*.tar`, or is not there.
-
-> ⚠️ Every `*.tar` in `.images` is scanned, one left by an earlier build
-> included. `build-images` empties the folder first; a build of your own
-> must too.
-
-> ℹ️ Add `.images/` to the repository's `.gitignore`.
-
-> ℹ️ The hook scans what the workstation built. Docker reuses its cached
-> layers and base image there, so a finding may differ from the pipeline's
-> fresh build until the image is rebuilt without the cache.
-
-> ℹ️ Building and scanning take about two minutes, on every commit for now.
-> The hook is meant for the push, and moves there once the hooks have a
-> stage for it.
-
-Any other folder is scanned from a clone of this repository, at the root of
-the repository to check:
-
-```bash
-~/your-clone-of-this-repository/.github/scripts/run-action.sh scan-images --env IMAGES_DIR=<folder>
-```
+- **Config**
+  `.github/configs/.grype.yaml`, from
+  [`template.grype.yaml`](template.grype.yaml). Its `fail-on-severity` is
+  not read: the scan always fails on medium and above.
+- **Leave a path out**
+  with `exclude` in the config: paths inside the image.
+- **Silence one finding**
+  with an `ignore` entry in the config, with its reason.

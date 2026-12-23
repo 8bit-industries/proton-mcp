@@ -864,6 +864,14 @@ replace_token_line() {
   rm -f "$tmp"
 }
 
+# tokens_diff LINE...: what is about to change in TOKENS_FILE, as diff_lines
+# lines. Names only, never a value.
+tokens_diff() {
+  tool_start "$TOKENS_FILE"
+  printf '%s\n' "$@" | diff_lines
+  tool_end
+}
+
 # rename_matrix_row NAME NEW: NAME's row in the token matrix gets NEW as its
 # name; an empty NEW deletes the row. Shows the change before it writes it.
 rename_matrix_row() {
@@ -1705,9 +1713,16 @@ fetch() {
     error "can't unpack $ASSET of $tag"
     return 1
   fi
+  # Each step from here to the swap is checked by hand: the caller tests
+  # fetch's status, which turns set -e off. find first: it fails on a folder
+  # it can't read, which own_files may pass over.
   # A string, read line by line, and not mapfile: see above. A name of the
   # person's own may hold a space.
-  if [[ -d $dir ]]; then own=$(own_files "$dir"); fi
+  if [[ -d $dir ]] && ! { find "$dir/" >/dev/null && own=$(own_files "$dir"); }; then
+    rm -rf "$tmp"
+    error "can't list your own files in $(tilde "$dir"): nothing changed"
+    return 1
+  fi
   while IFS= read -r f; do
     [[ -n $f ]] || continue
     if [[ -e $tmp/proton-mcp/$f || -L $tmp/proton-mcp/$f ]]; then
@@ -1716,20 +1731,45 @@ fetch() {
       while [[ -e $dir/$mine || -L $dir/$mine || -e $tmp/proton-mcp/$mine || -L $tmp/proton-mcp/$mine ]]; do
         n=$((n + 1)) mine=$f.local.$n
       done
-      cp -Pp "$dir/$f" "$tmp/proton-mcp/$mine"
+      if ! cp -Pp "$dir/$f" "$tmp/proton-mcp/$mine"; then
+        rm -rf "$tmp"
+        error "can't copy your $f to the new release: nothing changed"
+        return 1
+      fi
       warn "$f: $tag ships its own, so yours is $mine now"
       kept=$((kept + 1))
       continue
     fi
-    mkdir -p "$(dirname "$tmp/proton-mcp/$f")"
-    cp -Pp "$dir/$f" "$tmp/proton-mcp/$f"
+    if ! mkdir -p "$(dirname "$tmp/proton-mcp/$f")" || ! cp -Pp "$dir/$f" "$tmp/proton-mcp/$f"; then
+      rm -rf "$tmp"
+      error "can't copy your $f to the new release: nothing changed"
+      return 1
+    fi
     kept=$((kept + 1))
   done <<<"$own"
   if (( kept )); then done_ "kept" "$kept file$( ((kept == 1)) || printf s) of your own"; fi
   # An install without a VERSION, such as a git checkout, is replaced too.
   if is_install "$dir"; then made="~"; fi
-  if [[ -e $dir ]]; then mv "$dir" "$tmp/old"; fi
-  mv "$tmp/proton-mcp" "$dir"
+  if [[ -e $dir ]] && ! mv "$dir" "$tmp/old"; then
+    if [[ -e $tmp/old ]]; then # a part of it got there: maybe the only copy
+      error "can't move all of $(tilde "$dir") away for $tag: the rest is in $(tilde "$tmp/old"), move it back"
+      return 1
+    fi
+    rm -rf "$tmp"
+    error "can't move $(tilde "$dir") away for $tag: nothing changed"
+    return 1
+  fi
+  if ! mv "$tmp/proton-mcp" "$dir"; then
+    # The old folder back, unless something is in its place: mv would put it
+    # inside that.
+    if [[ -e $tmp/old || -L $tmp/old ]] && { [[ -e $dir ]] || ! mv "$tmp/old" "$dir"; }; then
+      error "can't put $tag in $(tilde "$dir"): your old folder is $(tilde "$tmp/old"), move it back"
+      return 1
+    fi
+    rm -rf "$tmp"
+    error "can't put $tag in $(tilde "$dir"): nothing changed"
+    return 1
+  fi
   rm -rf "$tmp"
   if [[ -n $have ]]; then
     done_ "updated" "$have → $tag in $(tilde "$dir")"
@@ -2087,16 +2127,20 @@ uninstall() {
   fi
 
   if [[ -n $dir ]]; then
-    for f in secrets config/mail-auth-matrix.csv config/token-auth-matrix.csv .env; do
+    for f in secrets config/mail-auth-matrix.csv config/token-auth-matrix.csv .env src/.env; do
       if [[ -e $dir/$f ]]; then files+=("$f"); fi
     done
-    what=".env"
-    [[ ${files[*]} == .env ]] || what="an older install's secrets/ and matrices, and .env"
+    # .env is an older install's, src/.env today's.
+    case ${files[*]} in
+      .env | src/.env) what=${files[*]} ;;
+      ".env src/.env") what=".env and src/.env" ;;
+      *) what="an older install's secrets/, matrices and .env" ;;
+    esac
     if (( ${#files[@]} )); then
-      if part "Remove $what from $(tilde "$dir")?" "secrets"; then
+      if part "Remove $what from $(tilde "$dir")?" "$dir: $what"; then
         (cd "$dir" && rm -rf -- "${files[@]}")
         done_ "removed" "${files[*]}"
-        record "- secrets" "$dir"
+        record "- $what" "$dir"
       fi
     fi
     if why=$(folder_unsafe "$dir"); then
@@ -2268,7 +2312,6 @@ if vault_has "$OLD_VAULT" && ! vault_has "$VAULT"; then
     --entrypoint cp "$MAIL_IMAGE" -a /from/. /to/
   done_ "moved" "$OLD_VAULT to $VAULT"
   record "~ moved $OLD_VAULT" "$VAULT"
-  SKIPPED+=("old volume, once all works: docker volume rm $OLD_VAULT")
 fi
 login=1
 signed_in=0
@@ -2322,6 +2365,10 @@ if (( login )); then
   record "$address_mark proton_address" "$CONFIG_DIR/proton_address"
   record "$password_mark proton_bridge_password" "$CONFIG_DIR/proton_bridge_password"
 fi
+# In every run until it is gone, not only in the one that moved it.
+if docker volume inspect "$OLD_VAULT" >/dev/null 2>&1 && authenticated; then
+  SKIPPED+=("old volume, once all works: docker volume rm $OLD_VAULT")
+fi
 done_stage
 
 # ── 4 ─────────────────────────────────────────────────────────────────────
@@ -2331,8 +2378,8 @@ plan "Agents log in to the MCP server with these tokens." \
   "Tick a token to give it a new value, rename it or delete it; tick new to add some." \
   "Writes the one this machine's agents use to $(tilde "$AGENT_TOKEN")."
 mapfile -t existing < <(token_names)
-changes=()   # diff_lines lines for TOKENS_FILE
-add=()       # names to add
+same=()   # diff_lines lines for the tokens left as they are
+add=()    # names to add
 if (( ! ${#existing[@]} )); then
   if (( YES )); then
     add=(agents)
@@ -2351,7 +2398,7 @@ else
   # Kept apart: each choose_one below sets PICKED again.
   ticked=(${PICKED[@]+"${PICKED[@]}"})
   for n in "${existing[@]}"; do
-    if ! in_list "$n" ${ticked[@]+"${ticked[@]}"}; then changes+=("= $n"); continue; fi
+    if ! in_list "$n" ${ticked[@]+"${ticked[@]}"}; then same+=("= $n"); continue; fi
     choose_one "What to do with token $n?" \
       "rotate|a new random value: its clients need the new one" \
       "rename|a new name, same value and rights" \
@@ -2359,26 +2406,30 @@ else
       "keep|leave it as it is" || PICKED_ONE=keep
     case $PICKED_ONE in
       rotate)
-        replace_token_line "$n" "$n=$(openssl rand -hex 32)"
-        changes+=("~ $n: a new random value")
-        record "~ token $n" "$TOKENS_FILE" ;;
+        tokens_diff "~ $n: a new random value"
+        if confirm "Rotate token $n, so its clients stop working until they have the new value?"; then
+          replace_token_line "$n" "$n=$(openssl rand -hex 32)"
+          record "~ token $n" "$TOKENS_FILE"
+        else
+          same+=("= $n")
+        fi ;;
       rename)
         ask_names "New name for $n:" "" 1
         to=${add[0]}; add=("${add[@]:1}")
+        tokens_diff "~ $n → $to"
         replace_token_line "$n" "$to=$(token_value "$n")"
         rename_matrix_row "$n" "$to"
-        changes+=("~ $n → $to")
         record "~ token $n → $to" "$TOKENS_FILE" ;;
       delete)
+        tokens_diff "- $n"
         if confirm "Delete token $n, so its clients stop working?"; then
           replace_token_line "$n" ""
           rename_matrix_row "$n" ""
-          changes+=("- $n")
           record "- token $n" "$TOKENS_FILE"
         else
-          changes+=("= $n")
+          same+=("= $n")
         fi ;;
-      *) changes+=("= $n") ;;
+      *) same+=("= $n") ;;
     esac
   done
   if in_list "+ new" ${ticked[@]+"${ticked[@]}"}; then ask_names "New token names (space-separated):" ""; fi
@@ -2390,17 +2441,16 @@ else
   fi
 fi
 if (( ${#add[@]} )); then
+  lines=("${add[@]/#/+ }")
+  tokens_diff "${lines[@]/%/: a new random value}"
   (umask 077 && touch "$TOKENS_FILE")
   for n in "${add[@]}"; do
     printf '%s=%s\n' "$n" "$(openssl rand -hex 32)" >> "$TOKENS_FILE"
-    changes+=("+ $n: a new random value")
     record "+ token $n" "$TOKENS_FILE"
   done
 fi
 chmod 600 "$TOKENS_FILE" 2>/dev/null || true
-tool_start "$TOKENS_FILE"
-printf '%s\n' "${changes[@]}" | diff_lines
-tool_end
+if (( ${#same[@]} )); then tokens_diff "${same[@]}"; fi
 mapfile -t all_tokens < <(token_names)
 if (( ! ${#all_tokens[@]} )); then
   warn "no tokens: no agent can use the server"

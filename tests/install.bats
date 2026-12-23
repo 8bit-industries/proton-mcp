@@ -131,6 +131,100 @@ fetch() {
   [ "$(cat "$DIR/my notes.txt")" = n ]
 }
 
+# unchanged: the update to v0.2.0 failed and left the v0.1.0 install as it
+# was, with no download beside it.
+unchanged() {
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"nothing changed"* ]]
+  [ "$(cat "$DIR/VERSION")" = v0.1.0 ]
+  [ -f "$DIR/old.txt" ]
+  [ -z "$(find "$(dirname "$DIR")" -maxdepth 1 -name '*.download.*')" ]
+}
+
+@test "a file of the installation's own that can't be read stops the update, and changes nothing" {
+  [ "$(id -u)" -ne 0 ] || skip "root reads every file"
+  PROTON_MCP_VERSION=v0.1.0 fetch
+  printf 'mine\n' > "$DIR/notes.txt"
+  chmod 000 "$DIR/notes.txt"
+  fetch
+  unchanged
+  [[ "$output" == *"can't copy your notes.txt"* ]]
+  [ -e "$DIR/notes.txt" ]
+}
+
+@test "a clashing file that can't be read stops the update, and changes nothing" {
+  [ "$(id -u)" -ne 0 ] || skip "root reads every file"
+  PROTON_MCP_VERSION=v0.1.0 fetch
+  printf 'mine\n' > "$DIR/new.txt"
+  chmod 000 "$DIR/new.txt"
+  fetch
+  unchanged
+  [[ "$output" == *"can't copy your new.txt"* ]]
+  [[ "$output" != *"yours is new.txt.local now"* ]]
+}
+
+@test "a folder of the installation's own that can't be read stops the update, and changes nothing" {
+  [ "$(id -u)" -ne 0 ] || skip "root reads every folder"
+  PROTON_MCP_VERSION=v0.1.0 fetch
+  mkdir "$DIR/notes"
+  printf 'mine\n' > "$DIR/notes/x"
+  chmod 000 "$DIR/notes"
+  fetch
+  chmod 700 "$DIR/notes"
+  unchanged
+  [[ "$output" == *"$DIR/notes"* ]]
+  [ "$(cat "$DIR/notes/x")" = mine ]
+}
+
+@test "a folder of the installation's own where the new release ships a file stops the update, and changes nothing" {
+  release v0.2.0 notes
+  PROTON_MCP_VERSION=v0.1.0 fetch
+  mkdir "$DIR/notes"
+  printf 'mine\n' > "$DIR/notes/x"
+  fetch
+  unchanged
+  [[ "$output" == *"can't copy your notes/x"* ]]
+  [ "$(cat "$DIR/notes/x")" = mine ]
+}
+
+# mv_fails <pattern>: an mv that fails when its arguments match, as on a
+# full or read-only disk, and is the real one otherwise.
+mv_fails() {
+  cat > "$BATS_TEST_TMPDIR/bin/mv" << STUB
+#!/usr/bin/env bash
+case "\$*" in $1) echo "mv: no" >&2; exit 1 ;; esac
+PATH=\${PATH#*:} exec mv "\$@"
+STUB
+  chmod +x "$BATS_TEST_TMPDIR/bin/mv"
+}
+
+@test "an old folder that can't be moved away stays as it was" {
+  PROTON_MCP_VERSION=v0.1.0 fetch
+  mv_fails '*/old'
+  fetch
+  unchanged
+}
+
+@test "the old folder comes back when the new one can't take its place" {
+  PROTON_MCP_VERSION=v0.1.0 fetch
+  printf 'mine\n' > "$DIR/notes.txt"
+  mv_fails '*.download.*/proton-mcp\ *'
+  fetch
+  unchanged
+  [ "$(cat "$DIR/notes.txt")" = mine ]
+}
+
+@test "the old folder is kept, and named, when it can't come back" {
+  PROTON_MCP_VERSION=v0.1.0 fetch
+  printf 'mine\n' > "$DIR/notes.txt"
+  mv_fails '*.download.*\ *home/proton-mcp'
+  fetch
+  [ "$status" -eq 1 ]
+  old=$(echo "$DIR".download.*/old)
+  [ "$(cat "$old/notes.txt")" = mine ]
+  [[ "$output" == *"$old"* ]]
+}
+
 @test "refuses a download that does not match its checksum, and changes nothing" {
   PROTON_MCP_VERSION=v0.1.0 fetch
   printf '0000  proton-mcp.tar.gz\n' > "$SRV/v0.2.0/proton-mcp.tar.gz.sha256"
@@ -329,4 +423,39 @@ sourced() {
   [ "$status" -eq 0 ]
   [[ "$output" == *$'\t+ KEY\t'*$'\t= KEY\t'*$'\t~ KEY\t'* ]]
   [ "$(cat "$BATS_TEST_TMPDIR/me/.env")" = "KEY='two'" ]
+}
+
+# uninstall_kept: uninstall over $DIR alone, with no Docker, agents or
+# startup files, answering Enter to start, yes to the files and no to the folder.
+uninstall_kept() {
+  sourced 'docker() { return 1; }
+    AGENTS=(); installed_at() { printf "%s" "$DIR"; }; token_paths() { :; }
+    CONFIG_DIR=$HOME/none
+    set_config() { :; }
+    OLD_AGENT_TOKEN=$HOME/none/token
+    uninstall < <(printf "\ny\nn\n")'
+}
+
+@test "uninstall offers src/.env when the folder stays" {
+  PROTON_MCP_VERSION=v0.1.0 fetch
+  printf 'X=1\n' > "$DIR/src/.env"
+  uninstall_kept
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Remove src/.env from $DIR?"* ]]
+  [ ! -e "$DIR/src/.env" ]
+  [ -f "$DIR/VERSION" ]
+}
+
+@test "uninstall offers an older install's files with both .env files" {
+  PROTON_MCP_VERSION=v0.1.0 fetch
+  printf 'X=1\n' > "$DIR/src/.env"
+  printf 'X=1\n' > "$DIR/.env"
+  mkdir "$DIR/secrets" && printf 's\n' > "$DIR/secrets/token"
+  uninstall_kept
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"an older install's secrets/, matrices and .env"* ]]
+  [ ! -e "$DIR/src/.env" ]
+  [ ! -e "$DIR/.env" ]
+  [ ! -e "$DIR/secrets" ]
+  [ -f "$DIR/VERSION" ]
 }

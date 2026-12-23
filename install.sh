@@ -791,6 +791,23 @@ write_secret() {
   chmod 600 "$1"
 }
 
+# mark OLD NEW: how a record starts, from what was there before and what is
+# there now: + made, = unchanged, ~ changed.
+mark() {
+  if [[ -z $1 ]]; then printf '+'; elif [[ $1 == "$2" ]]; then printf '='; else printf '~'; fi
+}
+
+# save_env KEY VALUE: write_env, and its line in the summary.
+save_env() {
+  local old
+  old=$(_existing "$1" || true)
+  write_env "$1" "$2"
+  record "$(mark "$old" "$2") $1" "$PWD/$ENV_FILE"
+}
+
+# image_id IMAGE: its id, or nothing when there is no such image.
+image_id() { docker image inspect --format '{{.Id}}' "$1" 2>/dev/null || true; }
+
 # in_list WORD ITEM...: whether WORD is one of the items.
 in_list() {
   local word=$1 item
@@ -848,9 +865,9 @@ replace_token_line() {
 }
 
 # rename_matrix_row NAME NEW: NAME's row in the token matrix gets NEW as its
-# name; an empty NEW deletes the row.
+# name; an empty NEW deletes the row. Shows the change before it writes it.
 rename_matrix_row() {
-  local tmp line cells
+  local tmp line cells diff=()
   [[ -f $TOKEN_MATRIX ]] || return 0
   tmp=$(mktemp)
   {
@@ -858,15 +875,26 @@ rename_matrix_row() {
     while IFS= read -r line || [[ -n $line ]]; do
       mapfile -t cells < <(csv_cells "$line")
       if [[ ${cells[0]:-} == "$1" ]]; then
-        [[ -n $2 ]] && printf '%s,%s\n' "$2" "${line#*,}"
+        if [[ -n $2 ]]; then
+          diff+=("~ $1 → $2" "  - $line" "  + $2,${line#*,}")
+          printf '%s,%s\n' "$2" "${line#*,}"
+        else
+          diff+=("- $line")
+        fi
       else
         printf '%s\n' "$line"
       fi
     done < <(tail -n +2 "$TOKEN_MATRIX")
   } > "$tmp"
-  cat "$tmp" > "$TOKEN_MATRIX"
+  if (( ${#diff[@]} )); then
+    tool_start "$TOKEN_MATRIX"
+    printf '%s\n' "${diff[@]}" | diff_lines
+    tool_end
+    cat "$tmp" > "$TOKEN_MATRIX"
+    done_ "updated" "$TOKEN_MATRIX"
+    if [[ -n $2 ]]; then record "~ row $1 → $2" "$TOKEN_MATRIX"; else record "- row $1" "$TOKEN_MATRIX"; fi
+  fi
   rm -f "$tmp"
-  done_ "updated" "$TOKEN_MATRIX"
 }
 
 # ask_names "prompt" DEFAULT [ONE]: token names into add, each a-z, 0-9, -
@@ -1243,6 +1271,9 @@ token_file_setup() {
         *.ps1) line=$RC_PWSH ;;
         *) line=$RC_SH ;;
       esac
+      tool_start "$label"
+      printf '+ %s\n' "$RC_COMMENT" "$line" | diff_lines
+      tool_end
       mkdir -p "$(dirname "$f")"
       printf '\n%s\n%s\n' "$RC_COMMENT" "$line" >>"$f"
       done_ "added" "PROTON_MCP_TOKEN to $label"
@@ -1625,7 +1656,7 @@ checkout_unsafe() {
 # checkout there from an earlier install is replaced the same way, unless it
 # holds work of its own.
 fetch() {
-  local dir="$1" tag have="" tmp f why kept=0 own="" git_local mine n
+  local dir="$1" tag have="" tmp f why kept=0 own="" git_local mine n made="+"
   # A checkout there is a repository of its own, whatever a git hook hands
   # down: its GIT_DIR, GIT_INDEX_FILE and the rest would override `git -C`
   # and point at the repository being committed. The settings of `git -c`
@@ -1695,15 +1726,17 @@ fetch() {
     kept=$((kept + 1))
   done <<<"$own"
   if (( kept )); then done_ "kept" "$kept file$( ((kept == 1)) || printf s) of your own"; fi
+  # An install without a VERSION, such as a git checkout, is replaced too.
+  if is_install "$dir"; then made="~"; fi
   if [[ -e $dir ]]; then mv "$dir" "$tmp/old"; fi
   mv "$tmp/proton-mcp" "$dir"
   rm -rf "$tmp"
   if [[ -n $have ]]; then
     done_ "updated" "$have → $tag in $(tilde "$dir")"
-    record "updated" "$have → $tag"
+    record "~ updated" "$have → $tag"
   else
     done_ "installed" "proton-mcp $tag → $(tilde "$dir")"
-    record "installed" "$tag in $dir"
+    record "$made installed" "$tag in $dir"
   fi
 }
 
@@ -1740,11 +1773,11 @@ move_config() {
   local why stale=()
   mkdir -p "$CONFIG_DIR"
   if why=$(config_unsafe); then
-    warn "$(tilde "$CONFIG_DIR") keeps its mode: $why"
+    refused "$(tilde "$CONFIG_DIR") keeps its mode: $why"
   else
     chmod 700 "$CONFIG_DIR"
   fi
-  if [[ -n ${PROTON_MCP_CONFIG:-} ]]; then write_env PROTON_MCP_CONFIG "$CONFIG_DIR"; fi
+  if [[ -n ${PROTON_MCP_CONFIG:-} ]]; then save_env PROTON_MCP_CONFIG "$CONFIG_DIR"; fi
   for f in config/mail-auth-matrix.csv config/token-auth-matrix.csv secrets/* \
       "$CONFIG_DIR"/secrets/*; do
     [[ -f $f ]] || continue
@@ -1767,6 +1800,9 @@ move_config() {
   mapfile -t rcs < <(token_paths)
   for rc in "${rcs[@]}"; do
     if grep -qsxF -e "$OLD_RC_SH" -e "$OLD_RC_FISH" -- "$rc"; then
+      tool_start "$(tilde "$rc")"
+      rc_update_diff "$rc" | diff_lines
+      tool_end
       rc_update "$rc"
       done_ "updated" "PROTON_MCP_TOKEN in $(tilde "$rc"): reads $(tilde "$AGENT_TOKEN")"
       record "~ PROTON_MCP_TOKEN" "$rc"
@@ -1848,6 +1884,23 @@ folder_unsafe() {
   return 1
 }
 
+# rc_own LINE: whether LINE is one Agents setup adds under RC_COMMENT, now or
+# before.
+rc_own() {
+  case $1 in "$RC_SH" | "$RC_FISH" | "$RC_PWSH" | "$OLD_RC_SH" | "$OLD_RC_FISH") return 0 ;; esac
+  return 1
+}
+
+# rc_remove_diff FILE: the lines rc_remove takes out of FILE, for diff_lines.
+rc_remove_diff() {
+  local line ours=0
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line == "$RC_COMMENT" ]]; then printf -- '- %s\n' "$line"; ours=1; continue; fi
+    if (( ours )) && rc_own "$line"; then printf -- '- %s\n' "$line"; fi
+    ours=0
+  done <"$1"
+}
+
 # rc_remove FILE: takes the lines Agents setup added out of FILE, and the
 # blank line before them. Written in place, so a symlinked rc keeps its link.
 rc_remove() {
@@ -1856,7 +1909,7 @@ rc_remove() {
   while IFS= read -r line || [[ -n $line ]]; do
     if (( skip )); then
       skip=0
-      case $line in "$RC_SH" | "$RC_FISH" | "$RC_PWSH" | "$OLD_RC_SH" | "$OLD_RC_FISH") continue ;; esac
+      if rc_own "$line"; then continue; fi
     fi
     if [[ $line == "$RC_COMMENT" ]]; then blank=0; skip=1; continue; fi
     if (( blank )); then printf '\n'; blank=0; fi
@@ -1865,6 +1918,19 @@ rc_remove() {
   if (( blank )); then printf '\n' >>"$tmp"; fi
   cat "$tmp" >"$1"
   rm -f "$tmp"
+}
+
+# rc_update_diff FILE: what rc_update changes in FILE, for diff_lines.
+rc_update_diff() {
+  local line new
+  while IFS= read -r line || [[ -n $line ]]; do
+    case $line in
+      "$OLD_RC_SH") new=$RC_SH ;;
+      "$OLD_RC_FISH") new=$RC_FISH ;;
+      *) continue ;;
+    esac
+    printf '%s\n' "~ PROTON_MCP_TOKEN" "  - $line" "  + $new"
+  done <"$1"
 }
 
 # rc_update FILE: the installer's old PROTON_MCP_TOKEN line in FILE, which
@@ -1976,7 +2042,7 @@ uninstall() {
   fi
 
   if [[ -d $CONFIG_DIR ]] && why=$(config_unsafe); then
-    warn "keeps $(tilde "$CONFIG_DIR"): $why"
+    refused "keeps $(tilde "$CONFIG_DIR"): $why"
     record "= kept" "$CONFIG_DIR: $why"
   elif [[ -d $CONFIG_DIR ]]; then
     if part "Remove $(tilde "$CONFIG_DIR")?" "$CONFIG_DIR" \
@@ -2003,6 +2069,9 @@ uninstall() {
   for rc in "${rcs[@]}"; do
     grep -qsxF -- "$RC_COMMENT" "$rc" || continue
     had_line=1
+    tool_start "$(tilde "$rc")"
+    rc_remove_diff "$rc" | diff_lines
+    tool_end
     if part "Remove the PROTON_MCP_TOKEN line from $(tilde "$rc")?" "$rc"; then
       rc_remove "$rc"
       done_ "removed" "the PROTON_MCP_TOKEN line from $(tilde "$rc")"
@@ -2031,7 +2100,7 @@ uninstall() {
       fi
     fi
     if why=$(folder_unsafe "$dir"); then
-      warn "keeps $(tilde "$dir"): $why"
+      refused "keeps $(tilde "$dir"): $why"
       record "= kept" "$dir: $why"
     elif part "Remove the installation folder $(tilde "$dir")?" "$dir"; then
       # Bash has read run already, so this script can go with its folder.
@@ -2152,7 +2221,8 @@ if (( piped )); then
 
   stage "Download"
   plan "Gets the ${PROTON_MCP_VERSION:+v${PROTON_MCP_VERSION#v} }release of proton-mcp${PROTON_MCP_VERSION:- that is the latest} from GitHub." \
-    "Checks it against its sha256, and keeps .env. An up-to-date one stays as it is."
+    "Checks it against its sha256, and keeps .env." \
+    "An up-to-date one stays as it is."
   fetch "$ROOT" || exit 1
   LINK_ROOT=$ROOT
   use_root
@@ -2164,6 +2234,8 @@ fi
 # ── 2 ─────────────────────────────────────────────────────────────────────
 stage "Images"
 plan "Builds the images of Proton Mail Bridge, the MCP server and its proxy." "The Bridge package is checked against Proton's signing key."
+images=("$MAIL_IMAGE" "$MCP_IMAGE" "$PROXY_IMAGE") ids=()
+for i in "${!images[@]}"; do ids[i]=$(image_id "${images[i]}"); done
 if want_hint "Build from cache?" "fast; select no for the latest Debian packages"; then
   docker compose build
   how="docker image"
@@ -2172,16 +2244,17 @@ else
   how="docker image, no cache"
 fi
 done_ "built" "$MAIL_IMAGE, $MCP_IMAGE and $PROXY_IMAGE"
-record "+ $MAIL_IMAGE" "$how"
-record "+ $MCP_IMAGE" "$how"
-record "+ $PROXY_IMAGE" "$how"
+for i in "${!images[@]}"; do
+  record "$(mark "${ids[i]}" "$(image_id "${images[i]}")") ${images[i]}" "$how"
+done
 done_stage
 
 # ── 3 ─────────────────────────────────────────────────────────────────────
 stage "Proton Mail credentials"
 plan "Proton Bridge authenticates once, with your own password and 2FA." \
   "proton-mcp-server uses your Proton address with a generated Bridge password." \
-  "Saved in the $VAULT volume and in $(tilde "$CONFIG_DIR") (mode 0600). Never shown."
+  "Saved in the $VAULT volume and in $(tilde "$CONFIG_DIR") (mode 0600)." \
+  "This installer never shows them."
 # The volume was named bridge-vault before: its authentication moves over, so
 # nobody has to authenticate again, also into an empty mail-vault that a
 # plain `docker compose up` made. The old one stays, for docker volume rm.
@@ -2195,7 +2268,7 @@ if vault_has "$OLD_VAULT" && ! vault_has "$VAULT"; then
     --entrypoint cp "$MAIL_IMAGE" -a /from/. /to/
   done_ "moved" "$OLD_VAULT to $VAULT"
   record "~ moved $OLD_VAULT" "$VAULT"
-  note "Remove the old volume once all works: docker volume rm $OLD_VAULT"
+  SKIPPED+=("old volume, once all works: docker volume rm $OLD_VAULT")
 fi
 login=1
 signed_in=0
@@ -2219,7 +2292,7 @@ elif (( YES )); then
   SKIPPED+=("Proton Mail credentials: run ./install.sh without --yes")
 fi
 if (( login )); then
-  warn "Proton Mail Bridge's own shell opens."
+  notice "Proton Mail Bridge's own shell opens."
   printf '  %sType these, one by one:%s\n' "$BOLD" "$RESET"
   if (( signed_in )); then
     command_step login "not needed, Bridge is already signed in to Proton"
@@ -2232,7 +2305,7 @@ if (( login )); then
   docker compose stop mail >/dev/null 2>&1 || true
   docker compose run --rm mail init
   done_ "authenticated" "Proton Mail Bridge"
-  record "+ authenticated" "$VAULT"
+  if (( signed_in )); then record "authenticated" "$VAULT"; else record "+ authenticated" "$VAULT"; fi
   PROTON_ADDRESS="" PROTON_BRIDGE_PASSWORD=""
   until [[ $PROTON_ADDRESS == *@*.* ]]; do
     ask PROTON_ADDRESS "Proton address:" || exit 1
@@ -2240,12 +2313,14 @@ if (( login )); then
   until [[ -n $PROTON_BRIDGE_PASSWORD ]]; do
     ask_secret PROTON_BRIDGE_PASSWORD "Generated Bridge password (noted down from last step):" || exit 1
   done
+  address_mark=$(mark "$(cat "$CONFIG_DIR/proton_address" 2>/dev/null || true)" "$PROTON_ADDRESS")
+  password_mark=$(mark "$(cat "$CONFIG_DIR/proton_bridge_password" 2>/dev/null || true)" "$PROTON_BRIDGE_PASSWORD")
   write_secret "$CONFIG_DIR/proton_address" "$PROTON_ADDRESS"
   write_secret "$CONFIG_DIR/proton_bridge_password" "$PROTON_BRIDGE_PASSWORD"
   unset PROTON_BRIDGE_PASSWORD
   done_ "wrote" "$(tilde "$CONFIG_DIR")/proton_address, proton_bridge_password"
-  record "+ proton_address" "$CONFIG_DIR/proton_address"
-  record "+ proton_bridge_password" "$CONFIG_DIR/proton_bridge_password"
+  record "$address_mark proton_address" "$CONFIG_DIR/proton_address"
+  record "$password_mark proton_bridge_password" "$CONFIG_DIR/proton_bridge_password"
 fi
 done_stage
 
@@ -2295,7 +2370,7 @@ else
         changes+=("~ $n → $to")
         record "~ token $n → $to" "$TOKENS_FILE" ;;
       delete)
-        if confirm "Delete token $n? Its clients stop working."; then
+        if confirm "Delete token $n, so its clients stop working?"; then
           replace_token_line "$n" ""
           rename_matrix_row "$n" ""
           changes+=("- $n")
@@ -2354,9 +2429,10 @@ else
     done_ "kept" "$(tilde "$AGENT_TOKEN"): token $PICKED_ONE"
     record "= agents use $PICKED_ONE" "$AGENT_TOKEN"
   else
+    if [[ -s $AGENT_TOKEN ]]; then made="~"; else made="+"; fi
     write_secret "$AGENT_TOKEN" "$(token_value "$PICKED_ONE")"
     done_ "wrote" "$(tilde "$AGENT_TOKEN"): token $PICKED_ONE"
-    record "~ agents use $PICKED_ONE" "$AGENT_TOKEN"
+    record "$made agents use $PICKED_ONE" "$AGENT_TOKEN"
     notice "Agents setup checks that a new shell sets PROTON_MCP_TOKEN from it."
   fi
 fi
@@ -2368,17 +2444,17 @@ plan "Says who each sender exchanges mail with: a row per sender, a column per r
   "A column is an address, $(val '*@domain') or $(val '*') for everyone." \
   "A cell holds $(val read), $(val send) or $(val read+send); $(val '*') is both; $(val -) is nothing." \
   "$(val read) shows the mail between the two; $(val send) lets the sender write to the recipient."
-edit=1
+edit=1 before=""
 if [[ -f $MAIL_MATRIX ]]; then
+  before=$(<"$MAIL_MATRIX")
   if (( YES )); then
     edit=0
   else
-    choose_one "$MAIL_MATRIX exists. Change it?" \
+    choose_one "Change $MAIL_MATRIX?" \
       "keep|use it as it is" \
       "edit|open it in the editor" || exit 1
     [[ $PICKED_ONE == keep ]] && edit=0
   fi
-  record "= mail matrix" "$MAIL_MATRIX"
 elif (( YES )); then
   edit=0
   SKIPPED+=("mail matrix: run ./install.sh without --yes")
@@ -2386,13 +2462,13 @@ else
   cp config/mail-auth-matrix.example.csv "$MAIL_MATRIX"
   chmod 600 "$MAIL_MATRIX"
   done_ "copied" "the example to $MAIL_MATRIX"
-  notice "Replace the example.com addresses with yours."
-  record "+ mail matrix" "$MAIL_MATRIX"
+  step "Replace the example.com addresses with yours."
 fi
 if (( edit )); then edit_file "$MAIL_MATRIX"; fi
 if [[ -f $MAIL_MATRIX ]] && ! edit_until_valid mail "$MAIL_MATRIX"; then
   SKIPPED+=("mail matrix: fix $MAIL_MATRIX, then run ./install.sh")
 fi
+if [[ -f $MAIL_MATRIX ]]; then record "$(mark "$before" "$(<"$MAIL_MATRIX")") mail matrix" "$MAIL_MATRIX"; fi
 done_stage
 
 # ── 6 ─────────────────────────────────────────────────────────────────────
@@ -2400,7 +2476,7 @@ stage "Token auth matrix"
 plan "Says what each token may do as each sender: a row per token, a column per sender." \
   "A cell holds $(val folder:ro), $(val folder:rw) and $(val send), joined with $(val +); $(val -) is nothing." \
   "$(val :ro) lists, searches and reads; $(val :rw) also flags, moves and saves drafts; $(val '*:ro') is every folder."
-edit=1
+edit=1 before=""
 if [[ ! -f $TOKEN_MATRIX ]]; then
   # A column per sender of the mail matrix, for the cells to go in.
   header='token \ sender'
@@ -2410,9 +2486,8 @@ if [[ ! -f $TOKEN_MATRIX ]]; then
     done < <(matrix_senders)
   fi
   (umask 077 && printf '%s\n' "$header" > "$TOKEN_MATRIX")
-  record "+ token matrix" "$TOKEN_MATRIX"
 else
-  record "= token matrix" "$TOKEN_MATRIX"
+  before=$(<"$TOKEN_MATRIX")
 fi
 # A new token's row: - in every sender column.
 mapfile -t columns < <(csv_cells "$(head -n 1 "$TOKEN_MATRIX")")
@@ -2449,6 +2524,7 @@ if [[ ! -f $MAIL_MATRIX ]] || ! validate mail >/dev/null 2>&1; then
 elif ! edit_until_valid token "$TOKEN_MATRIX"; then
   SKIPPED+=("token matrix: fix $TOKEN_MATRIX, then run ./install.sh")
 fi
+record "$(mark "$before" "$(<"$TOKEN_MATRIX")") token matrix" "$TOKEN_MATRIX"
 done_stage
 
 # ── 7 ─────────────────────────────────────────────────────────────────────
@@ -2460,8 +2536,8 @@ for f in "$CONFIG_DIR/proton_address" "$CONFIG_DIR/proton_bridge_password" "$TOK
 done
 if (( ready )); then
   if [[ $(id -u) != 1000 || $(id -g) != 1000 ]]; then
-    write_env PROTON_MCP_UID "$(id -u)"
-    write_env PROTON_MCP_GID "$(id -g)"
+    save_env PROTON_MCP_UID "$(id -u)"
+    save_env PROTON_MCP_GID "$(id -g)"
   fi
   # mail-net's subnet is fixed now: a network made before keeps its old
   # one, and compose won't change it in place, so the stack goes down first.
@@ -2479,7 +2555,7 @@ if (( ready )); then
   done
   if [[ $code == 401 ]]; then
     done_ "running" "$URL"
-    record "+ running" "$URL"
+    if (( running )); then record "~ running" "$URL"; else record "+ running" "$URL"; fi
     logs_hint
     # Bridge opens IMAP some seconds after its container starts, and refuses
     # every login ("no such user") until it has loaded the account from its
@@ -2499,7 +2575,7 @@ if (( ready )); then
     if (( bridge == 1 )); then
       done_ "ready" "Bridge answers through the server"
     elif (( bridge == 2 )); then
-      error "Proton Bridge refused the credentials in $(tilde "$CONFIG_DIR"): the address or password is invalid, rerun stage 3"
+      error "Proton Bridge refused the credentials in $(tilde "$CONFIG_DIR"): the address or password is invalid, run Proton Mail credentials again"
       SKIPPED+=("Bridge login: run ./install.sh without --yes, answer no to keep the current Bridge login, and enter what info shows")
     else
       warn "Bridge did not answer within 90 seconds: see docker compose logs mail"
@@ -2553,7 +2629,7 @@ else
     (( sends )) || note "sends as no one"
     tool_end
   done
-  record "= checks" "401, folders, matrix"
+  record "checks" "401, folders, matrix"
 
   # Self-test, without a question: a token sends as a sender whose INBOX it
   # reads to that same address, then finds it in INBOX. That takes send in
@@ -2648,7 +2724,8 @@ else
     choose_one "To which address will you send it?" "${items[@]}" || exit 1
     to=$PICKED_ONE
     before=$(mcp_call "$n" list_recent '{"folder": "INBOX", "limit": 1}' newest 2>/dev/null | cut -f1 || true)
-    notice "Send a mail to $to now, from any account. Waits up to 3 minutes."
+    step "Send a mail to $to now, from any account."
+    note "Waits up to 3 minutes."
     note "It shows when the mail matrix gives $to read for the address you send from."
     got=""
     for _ in $(seq 1 36); do

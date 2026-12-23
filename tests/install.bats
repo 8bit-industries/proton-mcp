@@ -4,6 +4,8 @@
 # its sha256, swapped in whole, with the installation's own files carried
 # over. curl is a stub that serves fixture releases from a folder; tar,
 # sha256sum and git are real. install.sh is sourced, so it only defines.
+# Then what a run shows of the files it changes: the token matrix, the
+# startup files and .env, in a home folder of the test's own.
 
 setup() {
   # git as on a runner: a git hook hands its commands the repository it runs
@@ -250,4 +252,81 @@ fetch() {
   run bash -c 'source "$1"; type -t fetch' _ "$BATS_TEST_DIRNAME/../install.sh"
   [ "$status" -eq 0 ]
   [ "$output" = function ]
+}
+
+# sourced <code>: runs code in a shell of its own, with install.sh sourced
+# and a home folder of the test's own, so no startup file, token or
+# configuration of the machine's is read or written.
+sourced() {
+  mkdir -p "$BATS_TEST_TMPDIR/me/.config/proton-mcp"
+  run env -u PROTON_MCP_TOKEN -u PROTON_MCP_CONFIG -u ZDOTDIR -u XDG_CONFIG_HOME \
+    HOME="$BATS_TEST_TMPDIR/me" SHELL=/bin/bash \
+    bash -c 'source "$1"; eval "$2"' _ "$BATS_TEST_DIRNAME/../install.sh" "$1"
+}
+
+@test "the summary marks an install as made, changed or left alone" {
+  sourced 'STAGES=("⬇️|Download"); SECTION=Download
+    PROTON_MCP_VERSION=v0.1.0 fetch "$DIR"
+    PROTON_MCP_VERSION=v0.2.0 fetch "$DIR"
+    PROTON_MCP_VERSION=v0.2.0 fetch "$DIR"
+    rm "$DIR/VERSION"
+    PROTON_MCP_VERSION=v0.2.0 fetch "$DIR"
+    printf "record:%s\n" "${SUMMARY_ITEMS[@]}"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"record:"*$'\t+ installed\t'"v0.1.0 in "* ]]
+  [[ "$output" == *"record:"*$'\t~ updated\t'"v0.1.0 → v0.2.0"* ]]
+  [[ "$output" == *"record:"*$'\t= v0.2.0\t'* ]]
+  [[ "$output" == *"record:"*$'\t~ installed\t'"v0.2.0 in "* ]]
+}
+
+@test "renaming and deleting a token shows its row of the matrix as a diff" {
+  sourced 'printf "token, a@example.com\none, send\ntwo, -\n" > "$TOKEN_MATRIX"
+    rename_matrix_row one uno
+    rename_matrix_row two ""
+    printf "record:%s\n" "${SUMMARY_ITEMS[@]}"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"  ~ one → uno"$'\n'"    - one, send"$'\n'"    + uno, send"* ]]
+  [[ "$output" == *"  - two, -"* ]]
+  [[ "$output" == *$'\t~ row one → uno\t'* ]]
+  [[ "$output" == *$'\t- row two\t'* ]]
+  [ "$(cat "$BATS_TEST_TMPDIR/me/.config/proton-mcp/token-auth-matrix.csv")" = $'token, a@example.com\nuno, send' ]
+}
+
+@test "a token without a row leaves the matrix as it is, and says nothing" {
+  sourced 'printf "token, a@example.com\none, send\n" > "$TOKEN_MATRIX"
+    rename_matrix_row two ""'
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/me/.config/proton-mcp/token-auth-matrix.csv")" = $'token, a@example.com\none, send' ]
+}
+
+@test "the token's line in a startup file is shown as it is added and as it goes" {
+  sourced 'printf "x\n" > "$AGENT_TOKEN"
+    printf "mine\n" > "$HOME/.profile"
+    token_file_setup <<< ""
+    echo "--- removed"
+    rc_remove_diff "$HOME/.profile"
+    rc_remove "$HOME/.profile"'
+  [ "$status" -eq 0 ]
+  [[ "${output%--- removed*}" == *"  + # proton-mcp: "*$'\n''  + [ -r "$HOME/.config/proton-mcp/token" ] && export PROTON_MCP_TOKEN='* ]]
+  [[ "${output#*--- removed}" == *"- # proton-mcp: "*$'\n''- [ -r "$HOME/.config/proton-mcp/token" ] && export PROTON_MCP_TOKEN='* ]]
+  [ "$(cat "$BATS_TEST_TMPDIR/me/.profile")" = mine ]
+}
+
+@test "the token's line of an older install is shown as it changes" {
+  sourced 'cd "$HOME"
+    printf "%s\n%s\n" "$RC_COMMENT" "$OLD_RC_SH" > "$HOME/.profile"
+    move_config
+    [[ $(tail -n 1 "$HOME/.profile") == "$RC_SH" ]]'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"  ~ PROTON_MCP_TOKEN"$'\n''    - [ -r "$HOME/.config/proton-mcp/secrets/token" ]'*$'\n''    + [ -r "$HOME/.config/proton-mcp/token" ]'* ]]
+}
+
+@test "a value in .env is in the summary, marked by what it was" {
+  sourced 'cd "$HOME"; ENV_FILE=.env
+    save_env KEY one; save_env KEY one; save_env KEY two
+    printf "record:%s\n" "${SUMMARY_ITEMS[@]}"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\t+ KEY\t'*$'\t= KEY\t'*$'\t~ KEY\t'* ]]
+  [ "$(cat "$BATS_TEST_TMPDIR/me/.env")" = "KEY='two'" ]
 }

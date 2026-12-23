@@ -4,6 +4,8 @@
 # its sha256, swapped in whole, with the installation's own files carried
 # over. curl is a stub that serves fixture releases from a folder; tar,
 # sha256sum and git are real. install.sh is sourced, so it only defines.
+# Then what a run shows of the files it changes: the token matrix, the
+# startup files and .env, in a home folder of the test's own.
 
 setup() {
   # git as on a runner: a git hook hands its commands the repository it runs
@@ -129,6 +131,100 @@ fetch() {
   [ "$(cat "$DIR/my notes.txt")" = n ]
 }
 
+# unchanged: the update to v0.2.0 failed and left the v0.1.0 install as it
+# was, with no download beside it.
+unchanged() {
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"nothing changed"* ]]
+  [ "$(cat "$DIR/VERSION")" = v0.1.0 ]
+  [ -f "$DIR/old.txt" ]
+  [ -z "$(find "$(dirname "$DIR")" -maxdepth 1 -name '*.download.*')" ]
+}
+
+@test "a file of the installation's own that can't be read stops the update, and changes nothing" {
+  [ "$(id -u)" -ne 0 ] || skip "root reads every file"
+  PROTON_MCP_VERSION=v0.1.0 fetch
+  printf 'mine\n' > "$DIR/notes.txt"
+  chmod 000 "$DIR/notes.txt"
+  fetch
+  unchanged
+  [[ "$output" == *"can't copy your notes.txt"* ]]
+  [ -e "$DIR/notes.txt" ]
+}
+
+@test "a clashing file that can't be read stops the update, and changes nothing" {
+  [ "$(id -u)" -ne 0 ] || skip "root reads every file"
+  PROTON_MCP_VERSION=v0.1.0 fetch
+  printf 'mine\n' > "$DIR/new.txt"
+  chmod 000 "$DIR/new.txt"
+  fetch
+  unchanged
+  [[ "$output" == *"can't copy your new.txt"* ]]
+  [[ "$output" != *"yours is new.txt.local now"* ]]
+}
+
+@test "a folder of the installation's own that can't be read stops the update, and changes nothing" {
+  [ "$(id -u)" -ne 0 ] || skip "root reads every folder"
+  PROTON_MCP_VERSION=v0.1.0 fetch
+  mkdir "$DIR/notes"
+  printf 'mine\n' > "$DIR/notes/x"
+  chmod 000 "$DIR/notes"
+  fetch
+  chmod 700 "$DIR/notes"
+  unchanged
+  [[ "$output" == *"$DIR/notes"* ]]
+  [ "$(cat "$DIR/notes/x")" = mine ]
+}
+
+@test "a folder of the installation's own where the new release ships a file stops the update, and changes nothing" {
+  release v0.2.0 notes
+  PROTON_MCP_VERSION=v0.1.0 fetch
+  mkdir "$DIR/notes"
+  printf 'mine\n' > "$DIR/notes/x"
+  fetch
+  unchanged
+  [[ "$output" == *"can't copy your notes/x"* ]]
+  [ "$(cat "$DIR/notes/x")" = mine ]
+}
+
+# mv_fails <pattern>: an mv that fails when its arguments match, as on a
+# full or read-only disk, and is the real one otherwise.
+mv_fails() {
+  cat > "$BATS_TEST_TMPDIR/bin/mv" << STUB
+#!/usr/bin/env bash
+case "\$*" in $1) echo "mv: no" >&2; exit 1 ;; esac
+PATH=\${PATH#*:} exec mv "\$@"
+STUB
+  chmod +x "$BATS_TEST_TMPDIR/bin/mv"
+}
+
+@test "an old folder that can't be moved away stays as it was" {
+  PROTON_MCP_VERSION=v0.1.0 fetch
+  mv_fails '*/old'
+  fetch
+  unchanged
+}
+
+@test "the old folder comes back when the new one can't take its place" {
+  PROTON_MCP_VERSION=v0.1.0 fetch
+  printf 'mine\n' > "$DIR/notes.txt"
+  mv_fails '*.download.*/proton-mcp\ *'
+  fetch
+  unchanged
+  [ "$(cat "$DIR/notes.txt")" = mine ]
+}
+
+@test "the old folder is kept, and named, when it can't come back" {
+  PROTON_MCP_VERSION=v0.1.0 fetch
+  printf 'mine\n' > "$DIR/notes.txt"
+  mv_fails '*.download.*\ *home/proton-mcp'
+  fetch
+  [ "$status" -eq 1 ]
+  old=$(echo "$DIR".download.*/old)
+  [ "$(cat "$old/notes.txt")" = mine ]
+  [[ "$output" == *"$old"* ]]
+}
+
 @test "refuses a download that does not match its checksum, and changes nothing" {
   PROTON_MCP_VERSION=v0.1.0 fetch
   printf '0000  proton-mcp.tar.gz\n' > "$SRV/v0.2.0/proton-mcp.tar.gz.sha256"
@@ -250,4 +346,116 @@ fetch() {
   run bash -c 'source "$1"; type -t fetch' _ "$BATS_TEST_DIRNAME/../install.sh"
   [ "$status" -eq 0 ]
   [ "$output" = function ]
+}
+
+# sourced <code>: runs code in a shell of its own, with install.sh sourced
+# and a home folder of the test's own, so no startup file, token or
+# configuration of the machine's is read or written.
+sourced() {
+  mkdir -p "$BATS_TEST_TMPDIR/me/.config/proton-mcp"
+  run env -u PROTON_MCP_TOKEN -u PROTON_MCP_CONFIG -u ZDOTDIR -u XDG_CONFIG_HOME \
+    HOME="$BATS_TEST_TMPDIR/me" SHELL=/bin/bash \
+    bash -c 'source "$1"; eval "$2"' _ "$BATS_TEST_DIRNAME/../install.sh" "$1"
+}
+
+@test "the summary marks an install as made, changed or left alone" {
+  sourced 'STAGES=("⬇️|Download"); SECTION=Download
+    PROTON_MCP_VERSION=v0.1.0 fetch "$DIR"
+    PROTON_MCP_VERSION=v0.2.0 fetch "$DIR"
+    PROTON_MCP_VERSION=v0.2.0 fetch "$DIR"
+    rm "$DIR/VERSION"
+    PROTON_MCP_VERSION=v0.2.0 fetch "$DIR"
+    printf "record:%s\n" "${SUMMARY_ITEMS[@]}"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"record:"*$'\t+ installed\t'"v0.1.0 in "* ]]
+  [[ "$output" == *"record:"*$'\t~ updated\t'"v0.1.0 → v0.2.0"* ]]
+  [[ "$output" == *"record:"*$'\t= v0.2.0\t'* ]]
+  [[ "$output" == *"record:"*$'\t~ installed\t'"v0.2.0 in "* ]]
+}
+
+@test "renaming and deleting a token shows its row of the matrix as a diff" {
+  sourced 'printf "token, a@example.com\none, send\ntwo, -\n" > "$TOKEN_MATRIX"
+    rename_matrix_row one uno
+    rename_matrix_row two ""
+    printf "record:%s\n" "${SUMMARY_ITEMS[@]}"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"  ~ one → uno"$'\n'"    - one, send"$'\n'"    + uno, send"* ]]
+  [[ "$output" == *"  - two, -"* ]]
+  [[ "$output" == *$'\t~ row one → uno\t'* ]]
+  [[ "$output" == *$'\t- row two\t'* ]]
+  [ "$(cat "$BATS_TEST_TMPDIR/me/.config/proton-mcp/token-auth-matrix.csv")" = $'token, a@example.com\nuno, send' ]
+}
+
+@test "a token without a row leaves the matrix as it is, and says nothing" {
+  sourced 'printf "token, a@example.com\none, send\n" > "$TOKEN_MATRIX"
+    rename_matrix_row two ""'
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/me/.config/proton-mcp/token-auth-matrix.csv")" = $'token, a@example.com\none, send' ]
+}
+
+@test "the token's line in a startup file is shown as it is added and as it goes" {
+  sourced 'printf "x\n" > "$AGENT_TOKEN"
+    printf "mine\n" > "$HOME/.profile"
+    token_file_setup <<< ""
+    echo "--- removed"
+    rc_remove_diff "$HOME/.profile"
+    rc_remove "$HOME/.profile"'
+  [ "$status" -eq 0 ]
+  [[ "${output%--- removed*}" == *"  + # proton-mcp: "*$'\n''  + [ -r "$HOME/.config/proton-mcp/token" ] && export PROTON_MCP_TOKEN='* ]]
+  [[ "${output#*--- removed}" == *"- # proton-mcp: "*$'\n''- [ -r "$HOME/.config/proton-mcp/token" ] && export PROTON_MCP_TOKEN='* ]]
+  [ "$(cat "$BATS_TEST_TMPDIR/me/.profile")" = mine ]
+}
+
+@test "the token's line of an older install is shown as it changes" {
+  sourced 'cd "$HOME"
+    printf "%s\n%s\n" "$RC_COMMENT" "$OLD_RC_SH" > "$HOME/.profile"
+    move_config
+    [[ $(tail -n 1 "$HOME/.profile") == "$RC_SH" ]]'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"  ~ PROTON_MCP_TOKEN"$'\n''    - [ -r "$HOME/.config/proton-mcp/secrets/token" ]'*$'\n''    + [ -r "$HOME/.config/proton-mcp/token" ]'* ]]
+}
+
+@test "a value in .env is in the summary, marked by what it was" {
+  sourced 'cd "$HOME"; ENV_FILE=.env
+    save_env KEY one; save_env KEY one; save_env KEY two
+    printf "record:%s\n" "${SUMMARY_ITEMS[@]}"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\t+ KEY\t'*$'\t= KEY\t'*$'\t~ KEY\t'* ]]
+  [ "$(cat "$BATS_TEST_TMPDIR/me/.env")" = "KEY='two'" ]
+}
+
+# uninstall_kept: uninstall over $DIR alone, with no Docker, agents or
+# startup files, answering Enter to start, yes to the files and no to the folder.
+uninstall_kept() {
+  sourced 'docker() { return 1; }
+    AGENTS=(); installed_at() { printf "%s" "$DIR"; }; token_paths() { :; }
+    CONFIG_DIR=$HOME/none
+    set_config() { :; }
+    OLD_AGENT_TOKEN=$HOME/none/token
+    uninstall < <(printf "\ny\nn\n")'
+}
+
+@test "uninstall offers src/.env when the folder stays" {
+  PROTON_MCP_VERSION=v0.1.0 fetch
+  printf 'X=1\n' > "$DIR/src/.env"
+  uninstall_kept
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Remove src/.env from $DIR?"* ]]
+  [ ! -e "$DIR/src/.env" ]
+  [ -f "$DIR/VERSION" ]
+}
+
+@test "uninstall offers an older install's files with both .env files" {
+  PROTON_MCP_VERSION=v0.1.0 fetch
+  printf 'X=1\n' > "$DIR/src/.env"
+  printf 'X=1\n' > "$DIR/.env"
+  mkdir "$DIR/secrets" && printf 's\n' > "$DIR/secrets/token"
+  uninstall_kept
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"an older install's secrets/, matrices and .env"* ]]
+  [ ! -e "$DIR/src/.env" ]
+  [ ! -e "$DIR/.env" ]
+  [ ! -e "$DIR/secrets" ]
+  [ -f "$DIR/VERSION" ]
 }

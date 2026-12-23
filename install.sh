@@ -1,15 +1,36 @@
 #!/usr/bin/env bash
 #
 # An 8bit walkthrough: takes a person through a procedure, one screen per
-# stage. Based on Matt Pocock's wizard template (MIT):
-# https://github.com/mattpocock/skills/tree/main/skills/engineering/wizard
+# stage.
 #
 # Everything above the "STEPS" marker is the walkthrough library of 8bit
-# industries, a verbatim copy of docs/agents/walkthrough/base.sh of the
-# organisation's agent docs, which the global agent instructions point to.
-# Never edit it in a walkthrough: change it at its source, then copy it again
-# into every walkthrough. The script's own settings and stages go below the
-# marker.
+# industries, a verbatim copy of src/skills/walkthrough/base.sh of the
+# organisation's skills. Never edit it in a walkthrough: change it at its
+# source, then copy it again into every walkthrough. The script's own
+# settings and stages go below the marker.
+#
+# Parts of it come from Matt Pocock's wizard template, under this MIT licence:
+# https://github.com/mattpocock/skills/tree/main/skills/engineering/wizard
+#
+# Copyright (c) 2026 Matt Pocock
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
 
 set -euo pipefail
 
@@ -20,8 +41,8 @@ if (( BASH_VERSINFO[0] < 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] < 4) ))
   exit 1
 fi
 
-# A UTF-8 locale, so ${#…} counts characters, not bytes, and the box and the
-# lists measure emoji right. C.UTF-8 where the locale has none.
+# A UTF-8 locale, so ${#…} counts characters, not bytes. C.UTF-8 where the
+# locale has none.
 case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
   *UTF-8* | *utf8* | *UTF8* | *utf-8*) ;;
   *) export LC_ALL=C.UTF-8 ;;
@@ -76,7 +97,7 @@ done_() { _LIST_ENDED=0; printf '  %s✓%s %s%s%s %s\n' "$BOLD$GREEN" "$RESET" "
 warn()  { _LIST_ENDED=0; printf '  %s! %s%s\n' "$AMBER" "$(links "$1")" "$RESET"; }
 # refused: a change the script won't make, such as a billed row it keeps;
 # looks like warn, and like a ! line of diff_lines.
-refused() { _LIST_ENDED=0; printf '  %s! %s%s\n' "$AMBER" "$(links "$1")" "$RESET"; }
+refused() { warn "$1"; }
 # error goes to stderr, so it is in colour, and its paths links, only when
 # stderr is a terminal too.
 error() {
@@ -157,133 +178,37 @@ diff_lines() {
 }
 
 # ── the 8bit box ──────────────────────────────────────────────────────────
-# box, width_of, tool_start and tool_end are copied from the 8bit actions,
-# .github/scripts/box.sh, the box of every 8bit action's log: change them
-# there and copy them again.
-
-# box <line> <line> <line> [<line> ...]: the box, sized to its longest line,
-# the logo on the left and vertically centred beside the lines, after a
-# blank line that sets it apart from what came before.
-#
-# The logo is five pixel rows of five, drawn two pixel rows to a line of
-# text with half blocks (▀ ▄ █), so it can sit half a line lower: centred
-# to within half a pixel whatever the number of lines. Three lines draw it
-# at the top, as  █▀█ / ██▀██ / ▀▀▀▀▀.
+# box <line> <line> <line> [<line>]: three or four lines in a box, with the
+# logo on the left, after a blank line that sets it apart from what came
+# before. On a terminal the right border is moved to its column, so it stays
+# straight beside an emoji; in a log it may be a column off.
 box() {
-  local pixels=(01110 01010 11111 11011 11111)
-  local rows=$(($# > 3 ? $# : 3)) width=0 line rule i pad len mark
-  local offset top bottom x t b
+  local logo=(" █▀█ " "██▀██" "▀▀▀▀▀") width=0 line rule i
+  if (( $# > 3 )); then logo=(" ▄▄▄ " "▄█▄█▄" "██▄██" "     "); fi
   for line in "$@"; do
-    len=$(width_of "$line")
-    if [ "$len" -gt "$width" ]; then width=$len; fi
+    if (( ${#line} > width )); then width=${#line}; fi
   done
-  # Blank pixel rows above the logo: half of what the lines leave over.
-  offset=$(((rows * 2 - ${#pixels[@]}) / 2))
   printf -v rule '%*s' $((width + 11)) ''
-  printf '\n╭%s╮\n' "${rule// /─}"
-  for ((i = 0; i < rows; i++)); do
-    top=$((i * 2 - offset)) bottom=$((i * 2 + 1 - offset)) mark=""
-    for ((x = 0; x < 5; x++)); do
-      t=0 b=0
-      if [ "$top" -ge 0 ] && [ "$top" -lt "${#pixels[@]}" ]; then t=${pixels[top]:x:1}; fi
-      if [ "$bottom" -ge 0 ] && [ "$bottom" -lt "${#pixels[@]}" ]; then b=${pixels[bottom]:x:1}; fi
-      case "$t$b" in
-        11) mark+="█" ;;
-        10) mark+="▀" ;;
-        01) mark+="▄" ;;
-        *) mark+=" " ;;
-      esac
-    done
-    line="${*:i+1:1}"
-    len=$(width_of "$line")
-    pad=$((width - len))
-    # The cursor move only where the terminal reads escape codes (not
-    # TERM=dumb), and the box fits it: on a narrower one its lines wrap, and
-    # a border moved to its column would land on the wrapped row.
-    if [ -t 1 ] && [ "${TERM:-dumb}" != dumb ] && { [ -z "${_box_cols:-}" ] || [ "$((width + 13))" -le "$_box_cols" ]; }; then
-      # On a terminal the right border goes to its column by a cursor move
-      # (CSI G), so it stays straight where the terminal draws an emoji
-      # narrower or wider than width_of counts it. CSI K then clears the
-      # rest of the row, so nothing left on the screen shows beside it.
-      printf '│  %s  %s%*s  \e[%dG│\e[K\n' "$mark" "$line" "$pad" '' $((width + 13))
-    else
-      printf '│  %s  %s%*s  │\n' "$mark" "$line" "$pad" ''
-    fi
+  rule=${rule// /─}
+  printf '\n╭%s╮\n' "$rule"
+  for ((i = 0; i < ${#logo[@]}; i++)); do
+    line=${*:i+1:1}
+    printf '│  %s  %s%*s  ' "${logo[i]}" "$line" $((width - ${#line})) ''
+    if [[ -t 1 && ${TERM:-dumb} != dumb ]]; then printf '\e[%dG│\e[K\n' $((width + 13)); else printf '│\n'; fi
   done
-  printf '╰%s╯\n' "${rule// /─}"
-}
-
-# _WIDE: the characters below U+1F000 a terminal always draws as an emoji,
-# two columns wide (Unicode's Emoji_Presentation), such as ✅ ❌ ⭐ ⌛.
-_WIDE="⌚⌛⏩⏪⏫⏬⏰⏳◽◾☔☕♈♉♊♋♌♍♎♏♐♑♒♓♿⚓⚡⚪⚫⚽⚾⛄⛅⛎⛔⛪⛲⛳⛵⛺⛽✅✊✋✨❌❎❓❔❕❗➕➖➗➰➿⬛⬜⭐⭕"
-# _TEXT: the characters from U+1F000 a terminal draws as text unless a
-# variation selector follows (🕹️ 🛡️ 🗂️); any other from there is always an emoji.
-_TEXT="🅰🅱🅾🅿🈂🈷🌡🌤🌥🌦🌧🌨🌩🌪🌫🌬🌶🍽🎖🎗🎙🎚🎛🎞🎟🏋🏌🏍🏎🏔🏕🏖🏗🏘🏙🏚🏛🏜🏝🏞🏟🏳🏵🏷🐿👁📽🕉🕊🕯🕰🕳🕴🕵🕶🕷🕸🕹🖇🖊🖋🖌🖍🖐🖥🖨🖱🖲🖼🗂🗃🗄🗑🗒🗓🗜🗝🗞🗡🗣🗨🗯🗳🗺🛋🛍🛎🛏🛠🛡🛢🛣🛤🛥🛩🛰🛳"
-
-# width_of <text>: how many columns the text takes in a terminal. An emoji
-# (U+1F000 and up, or one of _WIDE) takes two; a character a variation
-# selector draws as an emoji (⏲️ ⚙️ 🕹️) takes one, as some terminals draw it
-# one column wide and others two: emoji pads it to two either way. A
-# zero-width joiner takes none, anything else one.
-width_of() {
-  local text=$1 i c code n=0 last=0
-  for ((i = 0; i < ${#text}; i++)); do
-    c=${text:i:1}
-    printf -v code '%d' "'$c"
-    if [ "$code" -eq 65039 ]; then
-      # After one of _TEXT, the selector marks a text character: one
-      # column, like the others.
-      if [ "$last" -eq 2 ]; then n=$((n - 1)); fi
-      last=0
-    elif [ "$code" -eq 8205 ]; then
-      last=0
-    elif [ "$code" -ge 126976 ]; then
-      n=$((n + 2)) last=3
-      if [[ $_TEXT == *"$c"* ]]; then last=2; fi
-    elif [ "$code" -ge 8986 ] && [[ $_WIDE == *"$c"* ]]; then
-      # From U+231A (⌚) only: below it, and in a C locale where c is one
-      # byte, nothing is one of _WIDE.
-      n=$((n + 2)) last=3
-    else
-      n=$((n + 1)) last=1
-    fi
-  done
-  printf '%s' "$n"
-}
-
-# emoji "⏲️": the emoji, two columns wide in every terminal. One drawn with a
-# variation selector, or any other text character, gets a space after it, so
-# the text after it lines up whichever width the terminal draws it.
-emoji() {
-  if [ "$(width_of "$1")" -ge 2 ]; then printf '%s' "$1"; else printf '%s ' "$1"; fi
+  printf '╰%s╯\n' "$rule"
 }
 
 # tool_start <tool>: a line opening the tool's own output, after a blank
-# line, as `── <tool> ───…`; tool_end: the line closing it. Both are as wide
-# as rule_width, so the two frame what the tool printed. They fit a narrower
-# terminal, so they don't wrap: its width from BOX_COLS (run-action.sh sets
-# it, as a step's output is piped), else from tput when the output is the
-# terminal. Never from /dev/tty: a background process that touches the
-# terminal is stopped. In CI they stay 72.
-rule_width=72
-_box_cols=${BOX_COLS:-}
-if [ -z "$_box_cols" ] && [ -t 1 ]; then _box_cols=$(tput cols 2>/dev/null || true); fi
-# A whole number of up to four digits, read in base 10 (08 is no octal).
-case "$_box_cols" in
-  '' | *[!0-9]* | ?????*) _box_cols="" ;;
-  *)
-    _box_cols=$((10#$_box_cols))
-    if [ "$((_box_cols - 2))" -lt "$rule_width" ]; then rule_width=$((_box_cols - 2)); fi
-    if [ "$rule_width" -lt 20 ]; then rule_width=20; fi
-    ;;
-esac
+# line, as `── <tool> ───…`; tool_end: the line closing it. Both are 40
+# columns: a line already printed can't follow a terminal made narrower.
+rule_width=40
 tool_start() {
-  local text="── $1 " rule width pad
+  local text="── $1 " rule pad
   _LIST_ENDED=0
-  width=$(width_of "$text")
   # A title wider than the line gets no rule after it, rather than a wider one.
-  pad=$((rule_width - width))
-  if [ "$pad" -lt 0 ]; then pad=0; fi
+  pad=$((rule_width - ${#text}))
+  if (( pad < 0 )); then pad=0; fi
   printf -v rule '%*s' "$pad" ''
   printf '\n%s%s\n' "$text" "${rule// /─}"
 }
@@ -294,20 +219,15 @@ tool_end() {
   printf '%s\n' "${rule// /─}"
 }
 
-# A walkthrough's lines stop at 40 columns, not the 72 of an action's log: a
-# line already printed can't follow a terminal made narrower, so one that
-# never reaches its edge never wraps.
-if [ "$rule_width" -gt 40 ]; then rule_width=40; fi
-
 # ── questions ─────────────────────────────────────────────────────────────
 # Every question a walkthrough asks, in one look: a ? in bold 8bit purple. A
 # script that is not a walkthrough may copy this section alone, from here to
-# the end marker; it needs BOLD, DIM, RESET, GREEN, note, error and
-# width_of.
+# the end marker; it needs BOLD, DIM, RESET, GREEN, note and error.
 #
 # With --yes (YES=1) nothing waits: each question shows what it took.
 #   confirm  no          want         yes
 #   ask      the current value, or fails without one
+#   ask_secret  the exported variable, or fails without one
 #   choose_one  the first item       choose_many  the items ticked at start
 YES=0 # set by --yes only, never from the environment
 # A question in bold 8bit purple: the brand's Primary #AE97F7 where the
@@ -324,7 +244,7 @@ fi
 # quotes or a plain dotenv double-quoted value undone.
 _existing() {
   [[ -f "${ENV_FILE:-}" ]] || return 1
-  local line value sq="'\\''"; line=$(grep -E "^${1}=" "$ENV_FILE" | tail -n1) || return 1
+  local line value sq="'\\''"; line=$(LC_ALL=C grep -aE "^${1}=" "$ENV_FILE" | tail -n1) || return 1
   value="${line#*=}"
   if [[ "$value" == \'*\' ]]; then value="${value:1:${#value}-2}"; value="${value//"$sq"/\'}"
   elif [[ "$value" == \"*\" ]]; then
@@ -376,17 +296,19 @@ ask() {
   printf -v "$key" '%s' "$input"
 }
 
-# ask_secret KEY "question": as ask, but nothing shows as it is typed.
+# ask_secret KEY "question": as ask, but nothing shows as it is typed, and
+# never from a file: the default is the exported variable KEY, the only place
+# --yes takes it from.
 ask_secret() {
   local key="$1" prompt="$2" current input rc=0
   _LIST_ENDED=0
-  current=$(_existing "$key" || true)
+  current=$(printenv "$key" || true)
   if (( YES )); then
-    if [[ -z "$current" ]]; then error "${prompt%:}: none saved yet; run it without --yes"; return 1; fi
-    _took "$prompt" "kept"; printf -v "$key" '%s' "$current"; return 0
+    if [[ -z "$current" ]]; then error "${prompt%:}: export $key, or run it without --yes"; return 1; fi
+    _took "$prompt" "from \$$key"; printf -v "$key" '%s' "$current"; return 0
   fi
   printf '  %s? %s%s ' "$QUESTION" "$prompt" "$RESET"
-  [[ -n "$current" ]] && printf '%s[Enter keeps current]%s ' "$DIM" "$RESET"
+  [[ -n "$current" ]] && printf '%s[Enter keeps $%s]%s ' "$DIM" "$key" "$RESET"
   read -rs input || rc=1
   printf '\n'
   if (( rc )) && [[ -z "$input" ]]; then return 1; fi
@@ -404,10 +326,14 @@ _LIST_ENDED=0 # a list just ended, with its blank line, and nothing printed
               # it back to 0; output from a pipe, such as diff_lines, can't,
               # so end it with tool_end or a message.
 
-# A list hides the cursor and turns off line wrap: both come back however
-# the script ends.
+# A list hides the cursor, turns off line wrap and turns off the terminal's
+# echo: all come back however the script ends.
 # A script that sets an EXIT trap of its own calls _restore from it.
-_restore() { if [[ -t 1 ]]; then printf '\e[?25h\e[?7h'; fi; }
+_STTY="" # the terminal's settings while a list is up, to put back
+_restore() {
+  if [[ -t 1 ]]; then printf '\e[?25h\e[?7h'; fi
+  if [[ -n "$_STTY" ]]; then stty "$_STTY" 2>/dev/null || true; _STTY=""; fi
+}
 trap _restore EXIT
 trap 'exit 130' INT
 
@@ -436,6 +362,9 @@ _list() {
   cols=$(tput cols 2>/dev/null || echo 80)
   room=$(( cols - width - 11 ))
   [[ -t 1 ]] && printf '\e[?25l\e[?7l'
+  # read -s turns echo off only while it waits: a key pressed during a
+  # redraw would show as ^[[A. Off for as long as the list is up.
+  if [[ -t 0 ]] && (( ! YES )); then _STTY=$(stty -g) && stty -echo -icanon; fi
   # --yes draws the list once, as it starts, and takes it: Enter.
   if (( YES )); then key=""; else key=x; fi
   local drawn=0
@@ -445,10 +374,8 @@ _list() {
     if (( drawn )) && [[ ! -t 1 ]]; then :; else
     for ((i = 0; i < n; i++)); do
       desc=${descs[i]}
-      # Cut by the columns it takes, not its characters: an emoji is two.
-      if (( $(width_of "$desc") > room )); then
-        while [[ -n "$desc" ]] && (( $(width_of "$desc") > room - 1 )); do desc=${desc%?}; done
-        if (( room > 1 )); then desc="$desc…"; else desc=""; fi
+      if (( ${#desc} > room )); then
+        if (( room > 1 )); then desc="${desc:0:room-1}…"; else desc=""; fi
       fi
       mark="  " tick=""
       if (( i == cur )); then mark="$QUESTION❯$RESET "; fi
@@ -463,7 +390,7 @@ _list() {
     if [[ -z "$key" ]]; then break; fi
     IFS= read -rsn1 key || key=""
     if [[ $key == $'\e' ]]; then
-      IFS= read -rsn2 -t 0.05 rest || rest=""
+      IFS= read -rsn2 -t 0.1 rest || rest=""
       key+=$rest
     fi
     case "$key" in
@@ -478,7 +405,7 @@ _list() {
         fi
         ;;
       q | Q)
-        [[ -t 1 ]] && printf '\e[?25h\e[?7h'
+        _restore
         printf '\n'
         note "cancelled"
         return 1
@@ -487,8 +414,8 @@ _list() {
     esac
     if [[ -t 1 ]]; then printf '\e[%dA' "$n"; fi
   done
-  if [[ -t 1 ]]; then printf '\e[?25h\e[?7h'
-  elif (( ! YES )); then printf '  %s❯%s %s\n' "$QUESTION" "$RESET" "${labels[cur]}"; fi
+  _restore
+  if [[ ! -t 1 ]] && (( ! YES )); then printf '  %s❯%s %s\n' "$QUESTION" "$RESET" "${labels[cur]}"; fi
   # A blank line ends the list, as one follows its question.
   printf '\n'
   # shellcheck disable=SC2034  # read by done_stage, in the flow section
@@ -529,7 +456,8 @@ write_env() {
   local key="$1" value="$2" tmp sq="'\\''"
   [[ -e "$ENV_FILE" ]] || (umask 077 && : > "$ENV_FILE")
   tmp=$(mktemp)
-  grep -vE "^${key}=" "$ENV_FILE" > "$tmp" || true
+  # As bytes: a line that is not UTF-8 would make grep drop it as binary.
+  LC_ALL=C grep -avE "^${key}=" "$ENV_FILE" > "$tmp" || true
   printf "%s='%s'\n" "$key" "${value//\'/$sq}" >> "$tmp"
   cat "$tmp" > "$ENV_FILE"
   rm -f "$tmp"
@@ -642,9 +570,9 @@ pause() {
 emoji_of() {
   local s
   for s in "${STAGES[@]}"; do
-    if [[ "${s#*|}" == "$1" ]]; then emoji "${s%%|*}"; return; fi
+    if [[ "${s#*|}" == "$1" ]]; then printf '%s' "${s%%|*}"; return; fi
   done
-  emoji '•'
+  printf '•'
 }
 
 # plan "line" ...: what a screen does, one short line each.
@@ -659,12 +587,12 @@ plan() {
 intro() {
   local i s
   _clear
-  box "👾 8bit industries" "$(emoji "$EMOJI") $NAME" "${#STAGES[@]} stages · one screen each" "Ctrl-C stops it; safe to run again"
+  box "👾 8bit industries" "$EMOJI $NAME" "${#STAGES[@]} stages · one screen each" "Ctrl-C stops it; safe to run again"
   heading "🧭 Contents"
   printf '\n'
   for ((i = 0; i < ${#STAGES[@]}; i++)); do
     s=${STAGES[i]}
-    printf '  %2d. %s %s\n' $((i + 1)) "$(emoji "${s%%|*}")" "${s#*|}"
+    printf '  %2d. %s %s\n' $((i + 1)) "${s%%|*}" "${s#*|}"
   done
   printf '\n'
   plan "$@"
@@ -679,7 +607,7 @@ stage() {
   _STAGE_INDEX=$((_STAGE_INDEX + 1))
   SECTION="$1"
   # The count beside the stage's title, where the screen is.
-  box "👾 8bit industries" "$(emoji "$EMOJI") $NAME" "$(emoji_of "$1") $1 · stage $_STAGE_INDEX/${#STAGES[@]}"
+  box "👾 8bit industries" "$EMOJI $NAME" "$(emoji_of "$1") $1 · stage $_STAGE_INDEX/${#STAGES[@]}"
   printf '\n'
 }
 
@@ -711,16 +639,15 @@ record() {
 # diff_lines colours it: + made in green, ~ changed in amber, - removed in
 # red, = unchanged in dark grey.
 summary() {
-  local sec item s what where width colour w
+  local sec item s what where width colour
   for sec in "${SUMMARY_SECTIONS[@]}"; do
-    # The widest WHAT in columns, as width_of counts them: printf pads by
-    # bytes, so an emoji or an é would push its arrow out of line.
+    # The longest WHAT. Padded by hand, here and below: printf's width
+    # counts bytes, so an é would push its arrow out of line.
     width=0
     for item in "${SUMMARY_ITEMS[@]}"; do
       IFS=$'\t' read -r s what where <<<"$item"
       [[ "$s" == "$sec" ]] || continue
-      w=$(width_of "$what")
-      if (( w > width )); then width=$w; fi
+      if (( ${#what} > width )); then width=${#what}; fi
     done
     tool_start "$sec"
     for item in "${SUMMARY_ITEMS[@]}"; do
@@ -733,9 +660,7 @@ summary() {
         "= "*) colour=$DARK ;;
         *) colour="" ;;
       esac
-      # Coloured, then padded to the widest, so the arrows line up.
-      w=$(width_of "$what")
-      printf '  %s%s%s%*s  %s→%s %s\n' "$colour" "$what" "${colour:+$RESET}" "$((width - w))" "" "$DIM" "$RESET" "$(links "$where")"
+      printf '  %s%s%s%*s  %s→%s %s\n' "$colour" "$what" "${colour:+$RESET}" "$((width - ${#what}))" "" "$DIM" "$RESET" "$(links "$where")"
     done
     tool_end
   done
@@ -749,7 +674,7 @@ finish() {
   result="📋 Summary · ${#STAGES[@]} stages"
   _clear
   if (( ${#SKIPPED[@]} )); then result="$result · ${#SKIPPED[@]} left to do"; fi
-  box "👾 8bit industries" "$(emoji "$EMOJI") $NAME" "$result"
+  box "👾 8bit industries" "$EMOJI $NAME" "$result"
   summary
   # 👉 Next: what is left to do by hand, as warnings, then the next steps.
   if (( ${#SKIPPED[@]} + $# )); then
@@ -893,6 +818,23 @@ write_secret() {
   chmod 600 "$1"
 }
 
+# mark OLD NEW: how a record starts, from what was there before and what is
+# there now: + made, = unchanged, ~ changed.
+mark() {
+  if [[ -z $1 ]]; then printf '+'; elif [[ $1 == "$2" ]]; then printf '='; else printf '~'; fi
+}
+
+# save_env KEY VALUE: write_env, and its line in the summary.
+save_env() {
+  local old
+  old=$(_existing "$1" || true)
+  write_env "$1" "$2"
+  record "$(mark "$old" "$2") $1" "$PWD/$ENV_FILE"
+}
+
+# image_id IMAGE: its id, or nothing when there is no such image.
+image_id() { docker image inspect --format '{{.Id}}' "$1" 2>/dev/null || true; }
+
 # in_list WORD ITEM...: whether WORD is one of the items.
 in_list() {
   local word=$1 item
@@ -949,10 +891,18 @@ replace_token_line() {
   rm -f "$tmp"
 }
 
+# tokens_diff LINE...: what is about to change in TOKENS_FILE, as diff_lines
+# lines. Names only, never a value.
+tokens_diff() {
+  tool_start "$TOKENS_FILE"
+  printf '%s\n' "$@" | diff_lines
+  tool_end
+}
+
 # rename_matrix_row NAME NEW: NAME's row in the token matrix gets NEW as its
-# name; an empty NEW deletes the row.
+# name; an empty NEW deletes the row. Shows the change before it writes it.
 rename_matrix_row() {
-  local tmp line cells
+  local tmp line cells diff=()
   [[ -f $TOKEN_MATRIX ]] || return 0
   tmp=$(mktemp)
   {
@@ -960,15 +910,26 @@ rename_matrix_row() {
     while IFS= read -r line || [[ -n $line ]]; do
       mapfile -t cells < <(csv_cells "$line")
       if [[ ${cells[0]:-} == "$1" ]]; then
-        [[ -n $2 ]] && printf '%s,%s\n' "$2" "${line#*,}"
+        if [[ -n $2 ]]; then
+          diff+=("~ $1 → $2" "  - $line" "  + $2,${line#*,}")
+          printf '%s,%s\n' "$2" "${line#*,}"
+        else
+          diff+=("- $line")
+        fi
       else
         printf '%s\n' "$line"
       fi
     done < <(tail -n +2 "$TOKEN_MATRIX")
   } > "$tmp"
-  cat "$tmp" > "$TOKEN_MATRIX"
+  if (( ${#diff[@]} )); then
+    tool_start "$TOKEN_MATRIX"
+    printf '%s\n' "${diff[@]}" | diff_lines
+    tool_end
+    cat "$tmp" > "$TOKEN_MATRIX"
+    done_ "updated" "$TOKEN_MATRIX"
+    if [[ -n $2 ]]; then record "~ row $1 → $2" "$TOKEN_MATRIX"; else record "- row $1" "$TOKEN_MATRIX"; fi
+  fi
   rm -f "$tmp"
-  done_ "updated" "$TOKEN_MATRIX"
 }
 
 # ask_names "prompt" DEFAULT [ONE]: token names into add, each a-z, 0-9, -
@@ -1345,6 +1306,9 @@ token_file_setup() {
         *.ps1) line=$RC_PWSH ;;
         *) line=$RC_SH ;;
       esac
+      tool_start "$label"
+      printf '+ %s\n' "$RC_COMMENT" "$line" | diff_lines
+      tool_end
       mkdir -p "$(dirname "$f")"
       printf '\n%s\n%s\n' "$RC_COMMENT" "$line" >>"$f"
       done_ "added" "PROTON_MCP_TOKEN to $label"
@@ -1689,7 +1653,8 @@ own_files() {
     (cd "$dir" && find . \( -type f -o -type l \) | sed 's|^\./||' | LC_ALL=C sort) \
       | LC_ALL=C comm -23 - <(LC_ALL=C sort "$dir/FILES")
   elif [[ -e $dir/.git ]]; then
-    git -C "$dir" ls-files --others
+    # Names with an accent as they are, not quoted.
+    git -C "$dir" -c core.quotePath=false ls-files --others
   else
     for f in "${KEEP[@]}"; do
       if [[ -e $dir/$f ]]; then (cd "$dir" && find "$f" \( -type f -o -type l \)); fi
@@ -1727,7 +1692,7 @@ checkout_unsafe() {
 # checkout there from an earlier install is replaced the same way, unless it
 # holds work of its own.
 fetch() {
-  local dir="$1" tag have="" tmp f why kept=0 own="" git_local mine n
+  local dir="$1" tag have="" tmp f why kept=0 own="" git_local mine n made="+"
   # A checkout there is a repository of its own, whatever a git hook hands
   # down: its GIT_DIR, GIT_INDEX_FILE and the rest would override `git -C`
   # and point at the repository being committed. The settings of `git -c`
@@ -1776,9 +1741,16 @@ fetch() {
     error "can't unpack $ASSET of $tag"
     return 1
   fi
+  # Each step from here to the swap is checked by hand: the caller tests
+  # fetch's status, which turns set -e off. find first: it fails on a folder
+  # it can't read, which own_files may pass over.
   # A string, read line by line, and not mapfile: see above. A name of the
   # person's own may hold a space.
-  if [[ -d $dir ]]; then own=$(own_files "$dir"); fi
+  if [[ -d $dir ]] && ! { find "$dir/" >/dev/null && own=$(own_files "$dir"); }; then
+    rm -rf "$tmp"
+    error "can't list your own files in $(tilde "$dir"): nothing changed"
+    return 1
+  fi
   while IFS= read -r f; do
     [[ -n $f ]] || continue
     if [[ -e $tmp/proton-mcp/$f || -L $tmp/proton-mcp/$f ]]; then
@@ -1787,25 +1759,52 @@ fetch() {
       while [[ -e $dir/$mine || -L $dir/$mine || -e $tmp/proton-mcp/$mine || -L $tmp/proton-mcp/$mine ]]; do
         n=$((n + 1)) mine=$f.local.$n
       done
-      cp -Pp "$dir/$f" "$tmp/proton-mcp/$mine"
+      if ! cp -Pp "$dir/$f" "$tmp/proton-mcp/$mine"; then
+        rm -rf "$tmp"
+        error "can't copy your $f to the new release: nothing changed"
+        return 1
+      fi
       warn "$f: $tag ships its own, so yours is $mine now"
       kept=$((kept + 1))
       continue
     fi
-    mkdir -p "$(dirname "$tmp/proton-mcp/$f")"
-    cp -Pp "$dir/$f" "$tmp/proton-mcp/$f"
+    if ! mkdir -p "$(dirname "$tmp/proton-mcp/$f")" || ! cp -Pp "$dir/$f" "$tmp/proton-mcp/$f"; then
+      rm -rf "$tmp"
+      error "can't copy your $f to the new release: nothing changed"
+      return 1
+    fi
     kept=$((kept + 1))
   done <<<"$own"
   if (( kept )); then done_ "kept" "$kept file$( ((kept == 1)) || printf s) of your own"; fi
-  if [[ -e $dir ]]; then mv "$dir" "$tmp/old"; fi
-  mv "$tmp/proton-mcp" "$dir"
+  # An install without a VERSION, such as a git checkout, is replaced too.
+  if is_install "$dir"; then made="~"; fi
+  if [[ -e $dir ]] && ! mv "$dir" "$tmp/old"; then
+    if [[ -e $tmp/old ]]; then # a part of it got there: maybe the only copy
+      error "can't move all of $(tilde "$dir") away for $tag: the rest is in $(tilde "$tmp/old"), move it back"
+      return 1
+    fi
+    rm -rf "$tmp"
+    error "can't move $(tilde "$dir") away for $tag: nothing changed"
+    return 1
+  fi
+  if ! mv "$tmp/proton-mcp" "$dir"; then
+    # The old folder back, unless something is in its place: mv would put it
+    # inside that.
+    if [[ -e $tmp/old || -L $tmp/old ]] && { [[ -e $dir ]] || ! mv "$tmp/old" "$dir"; }; then
+      error "can't put $tag in $(tilde "$dir"): your old folder is $(tilde "$tmp/old"), move it back"
+      return 1
+    fi
+    rm -rf "$tmp"
+    error "can't put $tag in $(tilde "$dir"): nothing changed"
+    return 1
+  fi
   rm -rf "$tmp"
   if [[ -n $have ]]; then
     done_ "updated" "$have → $tag in $(tilde "$dir")"
-    record "updated" "$have → $tag"
+    record "~ updated" "$have → $tag"
   else
     done_ "installed" "proton-mcp $tag → $(tilde "$dir")"
-    record "installed" "$tag in $dir"
+    record "$made installed" "$tag in $dir"
   fi
 }
 
@@ -1842,11 +1841,11 @@ move_config() {
   local why stale=()
   mkdir -p "$CONFIG_DIR"
   if why=$(config_unsafe); then
-    warn "$(tilde "$CONFIG_DIR") keeps its mode: $why"
+    refused "$(tilde "$CONFIG_DIR") keeps its mode: $why"
   else
     chmod 700 "$CONFIG_DIR"
   fi
-  if [[ -n ${PROTON_MCP_CONFIG:-} ]]; then write_env PROTON_MCP_CONFIG "$CONFIG_DIR"; fi
+  if [[ -n ${PROTON_MCP_CONFIG:-} ]]; then save_env PROTON_MCP_CONFIG "$CONFIG_DIR"; fi
   for f in config/mail-auth-matrix.csv config/token-auth-matrix.csv secrets/* \
       "$CONFIG_DIR"/secrets/*; do
     [[ -f $f ]] || continue
@@ -1869,6 +1868,9 @@ move_config() {
   mapfile -t rcs < <(token_paths)
   for rc in "${rcs[@]}"; do
     if grep -qsxF -e "$OLD_RC_SH" -e "$OLD_RC_FISH" -- "$rc"; then
+      tool_start "$(tilde "$rc")"
+      rc_update_diff "$rc" | diff_lines
+      tool_end
       rc_update "$rc"
       done_ "updated" "PROTON_MCP_TOKEN in $(tilde "$rc"): reads $(tilde "$AGENT_TOKEN")"
       record "~ PROTON_MCP_TOKEN" "$rc"
@@ -1950,6 +1952,23 @@ folder_unsafe() {
   return 1
 }
 
+# rc_own LINE: whether LINE is one Agents setup adds under RC_COMMENT, now or
+# before.
+rc_own() {
+  case $1 in "$RC_SH" | "$RC_FISH" | "$RC_PWSH" | "$OLD_RC_SH" | "$OLD_RC_FISH") return 0 ;; esac
+  return 1
+}
+
+# rc_remove_diff FILE: the lines rc_remove takes out of FILE, for diff_lines.
+rc_remove_diff() {
+  local line ours=0
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line == "$RC_COMMENT" ]]; then printf -- '- %s\n' "$line"; ours=1; continue; fi
+    if (( ours )) && rc_own "$line"; then printf -- '- %s\n' "$line"; fi
+    ours=0
+  done <"$1"
+}
+
 # rc_remove FILE: takes the lines Agents setup added out of FILE, and the
 # blank line before them. Written in place, so a symlinked rc keeps its link.
 rc_remove() {
@@ -1958,7 +1977,7 @@ rc_remove() {
   while IFS= read -r line || [[ -n $line ]]; do
     if (( skip )); then
       skip=0
-      case $line in "$RC_SH" | "$RC_FISH" | "$RC_PWSH" | "$OLD_RC_SH" | "$OLD_RC_FISH") continue ;; esac
+      if rc_own "$line"; then continue; fi
     fi
     if [[ $line == "$RC_COMMENT" ]]; then blank=0; skip=1; continue; fi
     if (( blank )); then printf '\n'; blank=0; fi
@@ -1967,6 +1986,19 @@ rc_remove() {
   if (( blank )); then printf '\n' >>"$tmp"; fi
   cat "$tmp" >"$1"
   rm -f "$tmp"
+}
+
+# rc_update_diff FILE: what rc_update changes in FILE, for diff_lines.
+rc_update_diff() {
+  local line new
+  while IFS= read -r line || [[ -n $line ]]; do
+    case $line in
+      "$OLD_RC_SH") new=$RC_SH ;;
+      "$OLD_RC_FISH") new=$RC_FISH ;;
+      *) continue ;;
+    esac
+    printf '%s\n' "~ PROTON_MCP_TOKEN" "  - $line" "  + $new"
+  done <"$1"
 }
 
 # rc_update FILE: the installer's old PROTON_MCP_TOKEN line in FILE, which
@@ -2078,7 +2110,7 @@ uninstall() {
   fi
 
   if [[ -d $CONFIG_DIR ]] && why=$(config_unsafe); then
-    warn "keeps $(tilde "$CONFIG_DIR"): $why"
+    refused "keeps $(tilde "$CONFIG_DIR"): $why"
     record "= kept" "$CONFIG_DIR: $why"
   elif [[ -d $CONFIG_DIR ]]; then
     if part "Remove $(tilde "$CONFIG_DIR")?" "$CONFIG_DIR" \
@@ -2105,6 +2137,9 @@ uninstall() {
   for rc in "${rcs[@]}"; do
     grep -qsxF -- "$RC_COMMENT" "$rc" || continue
     had_line=1
+    tool_start "$(tilde "$rc")"
+    rc_remove_diff "$rc" | diff_lines
+    tool_end
     if part "Remove the PROTON_MCP_TOKEN line from $(tilde "$rc")?" "$rc"; then
       rc_remove "$rc"
       done_ "removed" "the PROTON_MCP_TOKEN line from $(tilde "$rc")"
@@ -2120,20 +2155,24 @@ uninstall() {
   fi
 
   if [[ -n $dir ]]; then
-    for f in secrets config/mail-auth-matrix.csv config/token-auth-matrix.csv .env; do
+    for f in secrets config/mail-auth-matrix.csv config/token-auth-matrix.csv .env src/.env; do
       if [[ -e $dir/$f ]]; then files+=("$f"); fi
     done
-    what=".env"
-    [[ ${files[*]} == .env ]] || what="an older install's secrets/ and matrices, and .env"
+    # .env is an older install's, src/.env today's.
+    case ${files[*]} in
+      .env | src/.env) what=${files[*]} ;;
+      ".env src/.env") what=".env and src/.env" ;;
+      *) what="an older install's secrets/, matrices and .env" ;;
+    esac
     if (( ${#files[@]} )); then
-      if part "Remove $what from $(tilde "$dir")?" "secrets"; then
+      if part "Remove $what from $(tilde "$dir")?" "$dir: $what"; then
         (cd "$dir" && rm -rf -- "${files[@]}")
         done_ "removed" "${files[*]}"
-        record "- secrets" "$dir"
+        record "- $what" "$dir"
       fi
     fi
     if why=$(folder_unsafe "$dir"); then
-      warn "keeps $(tilde "$dir"): $why"
+      refused "keeps $(tilde "$dir"): $why"
       record "= kept" "$dir: $why"
     elif part "Remove the installation folder $(tilde "$dir")?" "$dir"; then
       # Bash has read run already, so this script can go with its folder.
@@ -2254,7 +2293,8 @@ if (( piped )); then
 
   stage "Download"
   plan "Gets the ${PROTON_MCP_VERSION:+v${PROTON_MCP_VERSION#v} }release of proton-mcp${PROTON_MCP_VERSION:- that is the latest} from GitHub." \
-    "Checks it against its sha256, and keeps .env. An up-to-date one stays as it is."
+    "Checks it against its sha256, and keeps .env." \
+    "An up-to-date one stays as it is."
   fetch "$ROOT" || exit 1
   LINK_ROOT=$ROOT
   use_root
@@ -2266,6 +2306,8 @@ fi
 # ── 2 ─────────────────────────────────────────────────────────────────────
 stage "Images"
 plan "Builds the images of Proton Mail Bridge, the MCP server and its proxy." "The Bridge package is checked against Proton's signing key."
+images=("$MAIL_IMAGE" "$MCP_IMAGE" "$PROXY_IMAGE") ids=()
+for i in "${!images[@]}"; do ids[i]=$(image_id "${images[i]}"); done
 if want_hint "Build from cache?" "fast; select no for the latest Debian packages"; then
   docker compose build
   how="docker image"
@@ -2274,16 +2316,17 @@ else
   how="docker image, no cache"
 fi
 done_ "built" "$MAIL_IMAGE, $MCP_IMAGE and $PROXY_IMAGE"
-record "+ $MAIL_IMAGE" "$how"
-record "+ $MCP_IMAGE" "$how"
-record "+ $PROXY_IMAGE" "$how"
+for i in "${!images[@]}"; do
+  record "$(mark "${ids[i]}" "$(image_id "${images[i]}")") ${images[i]}" "$how"
+done
 done_stage
 
 # ── 3 ─────────────────────────────────────────────────────────────────────
 stage "Proton Mail credentials"
 plan "Proton Bridge authenticates once, with your own password and 2FA." \
   "proton-mcp-server uses your Proton address with a generated Bridge password." \
-  "Saved in the $VAULT volume and in $(tilde "$CONFIG_DIR") (mode 0600). Never shown."
+  "Saved in the $VAULT volume and in $(tilde "$CONFIG_DIR") (mode 0600)." \
+  "This installer never shows them."
 # The volume was named bridge-vault before: its authentication moves over, so
 # nobody has to authenticate again, also into an empty mail-vault that a
 # plain `docker compose up` made. The old one stays, for docker volume rm.
@@ -2297,7 +2340,6 @@ if vault_has "$OLD_VAULT" && ! vault_has "$VAULT"; then
     --entrypoint cp "$MAIL_IMAGE" -a /from/. /to/
   done_ "moved" "$OLD_VAULT to $VAULT"
   record "~ moved $OLD_VAULT" "$VAULT"
-  note "Remove the old volume once all works: docker volume rm $OLD_VAULT"
 fi
 login=1
 signed_in=0
@@ -2321,7 +2363,7 @@ elif (( YES )); then
   SKIPPED+=("Proton Mail credentials: run ./install.sh without --yes")
 fi
 if (( login )); then
-  warn "Proton Mail Bridge's own shell opens."
+  notice "Proton Mail Bridge's own shell opens."
   printf '  %sType these, one by one:%s\n' "$BOLD" "$RESET"
   if (( signed_in )); then
     command_step login "not needed, Bridge is already signed in to Proton"
@@ -2334,7 +2376,7 @@ if (( login )); then
   docker compose stop mail >/dev/null 2>&1 || true
   docker compose run --rm mail init
   done_ "authenticated" "Proton Mail Bridge"
-  record "+ authenticated" "$VAULT"
+  if (( signed_in )); then record "authenticated" "$VAULT"; else record "+ authenticated" "$VAULT"; fi
   PROTON_ADDRESS="" PROTON_BRIDGE_PASSWORD=""
   until [[ $PROTON_ADDRESS == *@*.* ]]; do
     ask PROTON_ADDRESS "Proton address:" || exit 1
@@ -2342,12 +2384,18 @@ if (( login )); then
   until [[ -n $PROTON_BRIDGE_PASSWORD ]]; do
     ask_secret PROTON_BRIDGE_PASSWORD "Generated Bridge password (noted down from last step):" || exit 1
   done
+  address_mark=$(mark "$(cat "$CONFIG_DIR/proton_address" 2>/dev/null || true)" "$PROTON_ADDRESS")
+  password_mark=$(mark "$(cat "$CONFIG_DIR/proton_bridge_password" 2>/dev/null || true)" "$PROTON_BRIDGE_PASSWORD")
   write_secret "$CONFIG_DIR/proton_address" "$PROTON_ADDRESS"
   write_secret "$CONFIG_DIR/proton_bridge_password" "$PROTON_BRIDGE_PASSWORD"
   unset PROTON_BRIDGE_PASSWORD
   done_ "wrote" "$(tilde "$CONFIG_DIR")/proton_address, proton_bridge_password"
-  record "+ proton_address" "$CONFIG_DIR/proton_address"
-  record "+ proton_bridge_password" "$CONFIG_DIR/proton_bridge_password"
+  record "$address_mark proton_address" "$CONFIG_DIR/proton_address"
+  record "$password_mark proton_bridge_password" "$CONFIG_DIR/proton_bridge_password"
+fi
+# In every run until it is gone, not only in the one that moved it.
+if docker volume inspect "$OLD_VAULT" >/dev/null 2>&1 && authenticated; then
+  SKIPPED+=("old volume, once all works: docker volume rm $OLD_VAULT")
 fi
 done_stage
 
@@ -2358,8 +2406,8 @@ plan "Agents log in to the MCP server with these tokens." \
   "Tick a token to give it a new value, rename it or delete it; tick new to add some." \
   "Writes the one this machine's agents use to $(tilde "$AGENT_TOKEN")."
 mapfile -t existing < <(token_names)
-changes=()   # diff_lines lines for TOKENS_FILE
-add=()       # names to add
+same=()   # diff_lines lines for the tokens left as they are
+add=()    # names to add
 if (( ! ${#existing[@]} )); then
   if (( YES )); then
     add=(agents)
@@ -2378,7 +2426,7 @@ else
   # Kept apart: each choose_one below sets PICKED again.
   ticked=(${PICKED[@]+"${PICKED[@]}"})
   for n in "${existing[@]}"; do
-    if ! in_list "$n" ${ticked[@]+"${ticked[@]}"}; then changes+=("= $n"); continue; fi
+    if ! in_list "$n" ${ticked[@]+"${ticked[@]}"}; then same+=("= $n"); continue; fi
     choose_one "What to do with token $n?" \
       "rotate|a new random value: its clients need the new one" \
       "rename|a new name, same value and rights" \
@@ -2386,26 +2434,30 @@ else
       "keep|leave it as it is" || PICKED_ONE=keep
     case $PICKED_ONE in
       rotate)
-        replace_token_line "$n" "$n=$(openssl rand -hex 32)"
-        changes+=("~ $n: a new random value")
-        record "~ token $n" "$TOKENS_FILE" ;;
+        tokens_diff "~ $n: a new random value"
+        if confirm "Rotate token $n, so its clients stop working until they have the new value?"; then
+          replace_token_line "$n" "$n=$(openssl rand -hex 32)"
+          record "~ token $n" "$TOKENS_FILE"
+        else
+          same+=("= $n")
+        fi ;;
       rename)
         ask_names "New name for $n:" "" 1
         to=${add[0]}; add=("${add[@]:1}")
+        tokens_diff "~ $n → $to"
         replace_token_line "$n" "$to=$(token_value "$n")"
         rename_matrix_row "$n" "$to"
-        changes+=("~ $n → $to")
         record "~ token $n → $to" "$TOKENS_FILE" ;;
       delete)
-        if confirm "Delete token $n? Its clients stop working."; then
+        tokens_diff "- $n"
+        if confirm "Delete token $n, so its clients stop working?"; then
           replace_token_line "$n" ""
           rename_matrix_row "$n" ""
-          changes+=("- $n")
           record "- token $n" "$TOKENS_FILE"
         else
-          changes+=("= $n")
+          same+=("= $n")
         fi ;;
-      *) changes+=("= $n") ;;
+      *) same+=("= $n") ;;
     esac
   done
   if in_list "+ new" ${ticked[@]+"${ticked[@]}"}; then ask_names "New token names (space-separated):" ""; fi
@@ -2417,17 +2469,16 @@ else
   fi
 fi
 if (( ${#add[@]} )); then
+  lines=("${add[@]/#/+ }")
+  tokens_diff "${lines[@]/%/: a new random value}"
   (umask 077 && touch "$TOKENS_FILE")
   for n in "${add[@]}"; do
     printf '%s=%s\n' "$n" "$(openssl rand -hex 32)" >> "$TOKENS_FILE"
-    changes+=("+ $n: a new random value")
     record "+ token $n" "$TOKENS_FILE"
   done
 fi
 chmod 600 "$TOKENS_FILE" 2>/dev/null || true
-tool_start "$TOKENS_FILE"
-printf '%s\n' "${changes[@]}" | diff_lines
-tool_end
+if (( ${#same[@]} )); then tokens_diff "${same[@]}"; fi
 mapfile -t all_tokens < <(token_names)
 if (( ! ${#all_tokens[@]} )); then
   warn "no tokens: no agent can use the server"
@@ -2456,9 +2507,10 @@ else
     done_ "kept" "$(tilde "$AGENT_TOKEN"): token $PICKED_ONE"
     record "= agents use $PICKED_ONE" "$AGENT_TOKEN"
   else
+    if [[ -s $AGENT_TOKEN ]]; then made="~"; else made="+"; fi
     write_secret "$AGENT_TOKEN" "$(token_value "$PICKED_ONE")"
     done_ "wrote" "$(tilde "$AGENT_TOKEN"): token $PICKED_ONE"
-    record "~ agents use $PICKED_ONE" "$AGENT_TOKEN"
+    record "$made agents use $PICKED_ONE" "$AGENT_TOKEN"
     notice "Agents setup checks that a new shell sets PROTON_MCP_TOKEN from it."
   fi
 fi
@@ -2470,17 +2522,17 @@ plan "Says who each sender exchanges mail with: a row per sender, a column per r
   "A column is an address, $(val '*@domain') or $(val '*') for everyone." \
   "A cell holds $(val read), $(val send) or $(val read+send); $(val '*') is both; $(val -) is nothing." \
   "$(val read) shows the mail between the two; $(val send) lets the sender write to the recipient."
-edit=1
+edit=1 before=""
 if [[ -f $MAIL_MATRIX ]]; then
+  before=$(<"$MAIL_MATRIX")
   if (( YES )); then
     edit=0
   else
-    choose_one "$MAIL_MATRIX exists. Change it?" \
+    choose_one "Change $MAIL_MATRIX?" \
       "keep|use it as it is" \
       "edit|open it in the editor" || exit 1
     [[ $PICKED_ONE == keep ]] && edit=0
   fi
-  record "= mail matrix" "$MAIL_MATRIX"
 elif (( YES )); then
   edit=0
   SKIPPED+=("mail matrix: run ./install.sh without --yes")
@@ -2488,13 +2540,13 @@ else
   cp config/mail-auth-matrix.example.csv "$MAIL_MATRIX"
   chmod 600 "$MAIL_MATRIX"
   done_ "copied" "the example to $MAIL_MATRIX"
-  notice "Replace the example.com addresses with yours."
-  record "+ mail matrix" "$MAIL_MATRIX"
+  step "Replace the example.com addresses with yours."
 fi
 if (( edit )); then edit_file "$MAIL_MATRIX"; fi
 if [[ -f $MAIL_MATRIX ]] && ! edit_until_valid mail "$MAIL_MATRIX"; then
   SKIPPED+=("mail matrix: fix $MAIL_MATRIX, then run ./install.sh")
 fi
+if [[ -f $MAIL_MATRIX ]]; then record "$(mark "$before" "$(<"$MAIL_MATRIX")") mail matrix" "$MAIL_MATRIX"; fi
 done_stage
 
 # ── 6 ─────────────────────────────────────────────────────────────────────
@@ -2502,7 +2554,7 @@ stage "Token auth matrix"
 plan "Says what each token may do as each sender: a row per token, a column per sender." \
   "A cell holds $(val folder:ro), $(val folder:rw) and $(val send), joined with $(val +); $(val -) is nothing." \
   "$(val :ro) lists, searches and reads; $(val :rw) also flags, moves and saves drafts; $(val '*:ro') is every folder."
-edit=1
+edit=1 before=""
 if [[ ! -f $TOKEN_MATRIX ]]; then
   # A column per sender of the mail matrix, for the cells to go in.
   header='token \ sender'
@@ -2512,9 +2564,8 @@ if [[ ! -f $TOKEN_MATRIX ]]; then
     done < <(matrix_senders)
   fi
   (umask 077 && printf '%s\n' "$header" > "$TOKEN_MATRIX")
-  record "+ token matrix" "$TOKEN_MATRIX"
 else
-  record "= token matrix" "$TOKEN_MATRIX"
+  before=$(<"$TOKEN_MATRIX")
 fi
 # A new token's row: - in every sender column.
 mapfile -t columns < <(csv_cells "$(head -n 1 "$TOKEN_MATRIX")")
@@ -2551,6 +2602,7 @@ if [[ ! -f $MAIL_MATRIX ]] || ! validate mail >/dev/null 2>&1; then
 elif ! edit_until_valid token "$TOKEN_MATRIX"; then
   SKIPPED+=("token matrix: fix $TOKEN_MATRIX, then run ./install.sh")
 fi
+record "$(mark "$before" "$(<"$TOKEN_MATRIX")") token matrix" "$TOKEN_MATRIX"
 done_stage
 
 # ── 7 ─────────────────────────────────────────────────────────────────────
@@ -2562,8 +2614,8 @@ for f in "$CONFIG_DIR/proton_address" "$CONFIG_DIR/proton_bridge_password" "$TOK
 done
 if (( ready )); then
   if [[ $(id -u) != 1000 || $(id -g) != 1000 ]]; then
-    write_env PROTON_MCP_UID "$(id -u)"
-    write_env PROTON_MCP_GID "$(id -g)"
+    save_env PROTON_MCP_UID "$(id -u)"
+    save_env PROTON_MCP_GID "$(id -g)"
   fi
   # mail-net's subnet is fixed now: a network made before keeps its old
   # one, and compose won't change it in place, so the stack goes down first.
@@ -2581,7 +2633,7 @@ if (( ready )); then
   done
   if [[ $code == 401 ]]; then
     done_ "running" "$URL"
-    record "+ running" "$URL"
+    if (( running )); then record "~ running" "$URL"; else record "+ running" "$URL"; fi
     logs_hint
     # Bridge opens IMAP some seconds after its container starts, and refuses
     # every login ("no such user") until it has loaded the account from its
@@ -2601,7 +2653,7 @@ if (( ready )); then
     if (( bridge == 1 )); then
       done_ "ready" "Bridge answers through the server"
     elif (( bridge == 2 )); then
-      error "Proton Bridge refused the credentials in $(tilde "$CONFIG_DIR"): the address or password is invalid, rerun stage 3"
+      error "Proton Bridge refused the credentials in $(tilde "$CONFIG_DIR"): the address or password is invalid, run Proton Mail credentials again"
       SKIPPED+=("Bridge login: run ./install.sh without --yes, answer no to keep the current Bridge login, and enter what info shows")
     else
       warn "Bridge did not answer within 90 seconds: see docker compose logs mail"
@@ -2655,7 +2707,7 @@ else
     (( sends )) || note "sends as no one"
     tool_end
   done
-  record "= checks" "401, folders, matrix"
+  record "checks" "401, folders, matrix"
 
   # Self-test, without a question: a token sends as a sender whose INBOX it
   # reads to that same address, then finds it in INBOX. That takes send in
@@ -2750,7 +2802,8 @@ else
     choose_one "To which address will you send it?" "${items[@]}" || exit 1
     to=$PICKED_ONE
     before=$(mcp_call "$n" list_recent '{"folder": "INBOX", "limit": 1}' newest 2>/dev/null | cut -f1 || true)
-    notice "Send a mail to $to now, from any account. Waits up to 3 minutes."
+    step "Send a mail to $to now, from any account."
+    note "Waits up to 3 minutes."
     note "It shows when the mail matrix gives $to read for the address you send from."
     got=""
     for _ in $(seq 1 36); do

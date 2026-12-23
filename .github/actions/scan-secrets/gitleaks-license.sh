@@ -8,6 +8,29 @@
 # organisation's skills. Never edit it in a walkthrough: change it at its
 # source, then copy it again into every walkthrough. The script's own
 # settings and stages go below the marker.
+#
+# Parts of it come from Matt Pocock's wizard template, under this MIT licence:
+# https://github.com/mattpocock/skills/tree/main/skills/engineering/wizard
+#
+# Copyright (c) 2026 Matt Pocock
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
 
 set -euo pipefail
 
@@ -204,6 +227,7 @@ tool_end() {
 # With --yes (YES=1) nothing waits: each question shows what it took.
 #   confirm  no          want         yes
 #   ask      the current value, or fails without one
+#   ask_secret  the exported variable, or fails without one
 #   choose_one  the first item       choose_many  the items ticked at start
 YES=0 # set by --yes only, never from the environment
 # A question in bold 8bit purple: the brand's Primary #AE97F7 where the
@@ -220,7 +244,7 @@ fi
 # quotes or a plain dotenv double-quoted value undone.
 _existing() {
   [[ -f "${ENV_FILE:-}" ]] || return 1
-  local line value sq="'\\''"; line=$(grep -E "^${1}=" "$ENV_FILE" | tail -n1) || return 1
+  local line value sq="'\\''"; line=$(LC_ALL=C grep -aE "^${1}=" "$ENV_FILE" | tail -n1) || return 1
   value="${line#*=}"
   if [[ "$value" == \'*\' ]]; then value="${value:1:${#value}-2}"; value="${value//"$sq"/\'}"
   elif [[ "$value" == \"*\" ]]; then
@@ -272,17 +296,19 @@ ask() {
   printf -v "$key" '%s' "$input"
 }
 
-# ask_secret KEY "question": as ask, but nothing shows as it is typed.
+# ask_secret KEY "question": as ask, but nothing shows as it is typed, and
+# never from a file: the default is the exported variable KEY, the only place
+# --yes takes it from.
 ask_secret() {
   local key="$1" prompt="$2" current input rc=0
   _LIST_ENDED=0
-  current=$(_existing "$key" || true)
+  current=$(printenv "$key" || true)
   if (( YES )); then
-    if [[ -z "$current" ]]; then error "${prompt%:}: none saved yet; run it without --yes"; return 1; fi
-    _took "$prompt" "kept"; printf -v "$key" '%s' "$current"; return 0
+    if [[ -z "$current" ]]; then error "${prompt%:}: export $key, or run it without --yes"; return 1; fi
+    _took "$prompt" "from \$$key"; printf -v "$key" '%s' "$current"; return 0
   fi
   printf '  %s? %s%s ' "$QUESTION" "$prompt" "$RESET"
-  [[ -n "$current" ]] && printf '%s[Enter keeps current]%s ' "$DIM" "$RESET"
+  [[ -n "$current" ]] && printf '%s[Enter keeps $%s]%s ' "$DIM" "$key" "$RESET"
   read -rs input || rc=1
   printf '\n'
   if (( rc )) && [[ -z "$input" ]]; then return 1; fi
@@ -430,7 +456,8 @@ write_env() {
   local key="$1" value="$2" tmp sq="'\\''"
   [[ -e "$ENV_FILE" ]] || (umask 077 && : > "$ENV_FILE")
   tmp=$(mktemp)
-  grep -vE "^${key}=" "$ENV_FILE" > "$tmp" || true
+  # As bytes: a line that is not UTF-8 would make grep drop it as binary.
+  LC_ALL=C grep -avE "^${key}=" "$ENV_FILE" > "$tmp" || true
   printf "%s='%s'\n" "$key" "${value//\'/$sq}" >> "$tmp"
   cat "$tmp" > "$ENV_FILE"
   rm -f "$tmp"
